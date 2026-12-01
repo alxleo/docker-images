@@ -29,6 +29,44 @@ def test_opengl_runtime_loads_offline(docker, image_ref):
     )
 
 
+def test_browser_previews_render_offline(docker, image_ref):
+    script = r"""
+import struct
+import subprocess
+
+from playwright.sync_api import sync_playwright
+
+markdown = "### ✅ Ready\n\n<details><summary>More</summary>\n\n[Job](https://example.org)\n\n</details>"
+html = subprocess.check_output(["cmark-gfm", "--unsafe", "--extension", "tagfilter"], input=markdown, text=True)
+assert subprocess.check_output(["fc-match", "-f", "%{family}", "Noto Color Emoji"], text=True) == "Noto Color Emoji"
+with sync_playwright() as playwright:
+    browser = playwright.chromium.launch()
+    for width in (1180, 390):
+        page = browser.new_page(viewport={"width": width, "height": 844}, java_script_enabled=False, offline=True)
+        page.set_content(html)
+        assert page.get_by_role("heading").inner_text() == "✅ Ready"
+        assert page.locator("details").count() == 1
+        assert page.get_by_text("Job", exact=True).get_attribute("href") == "https://example.org"
+        png = page.screenshot(full_page=True)
+        assert png.startswith(b"\x89PNG\r\n\x1a\n")
+        assert struct.unpack_from(">I", png, 16)[0] == width
+        page.close()
+    browser.close()
+"""
+    docker.run(
+        "--network",
+        "none",
+        *docker.HARDENED,
+        "-e",
+        "PLAYWRIGHT_BROWSERS_PATH=0",
+        "--entrypoint",
+        "/opt/playwright/bin/python",
+        image_ref,
+        "-c",
+        script,
+    )
+
+
 def test_runner_user_and_home(runner):
     runner.bash(
         'test "$(id -u)" = 1001; test "$(id -g)" = 1001; test "$HOME" = /home/runner; '
