@@ -14,7 +14,14 @@ RUN groupadd --gid 1001 runner && \
     rm -rf /home/runner/k8s && \
     /home/runner/bin/installdependencies.sh && \
     apt-get update && \
-    apt-get install --no-install-recommends --yes libgl1 && \
+    apt-get install --no-install-recommends --yes cmark-gfm fonts-noto-color-emoji libgl1 && \
+    rm -rf /var/lib/apt/lists/*
+# Keep the browser paired with the installed Playwright version and off the job's network path.
+RUN --mount=type=bind,source=playwright-requirements.txt,target=/tmp/playwright-requirements.txt \
+    uv --no-cache venv --python 3.13 --no-python-downloads /opt/playwright && \
+    uv --no-cache pip install --python /opt/playwright/bin/python --only-binary :all: \
+        --require-hashes -r /tmp/playwright-requirements.txt && \
+    PLAYWRIGHT_BROWSERS_PATH=0 /opt/playwright/bin/python -m playwright install --with-deps --only-shell chromium && \
     rm -rf /var/lib/apt/lists/*
 # The pod is disposable and runs one job, so the job owns the tool tree: a locked
 # install adds versions beside the baseline in place and repoints their major and
