@@ -12,7 +12,7 @@ check:
         test/test_check_user_has_group.py -q
     conftest verify -p policy/
     conftest test --parser dockerfile -p policy/ -- */Dockerfile mcp/Dockerfile.*
-    conftest test --parser yaml -p policy/ -- test/docker-compose*.yml examples/docker-compose.yml
+    conftest test --parser yaml -p policy/ --ignore '' -- test/docker-compose*.yml examples/docker-compose.yml
 
 # Build one custom or shared MCP image locally and run its configured tests.
 test-image image:

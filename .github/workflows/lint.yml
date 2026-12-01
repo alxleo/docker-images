@@ -104,4 +104,4 @@ jobs:
         run: conftest test --parser dockerfile -p policy/ -- */Dockerfile mcp/Dockerfile.*
       - if: steps.markdown-scope.outputs.markdown_only != '1'
         name: Test Compose policies
-        run: conftest test --parser yaml -p policy/ -- test/docker-compose*.yml examples/docker-compose.yml
+        run: conftest test --parser yaml -p policy/ --ignore '' -- test/docker-compose*.yml examples/docker-compose.yml
