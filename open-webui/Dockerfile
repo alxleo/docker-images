@@ -6,6 +6,12 @@ LABEL org.opencontainers.image.source=https://github.com/alxleo/docker-images
 # Retire when Open WebUI supports read access to a connection's discovered base models.
 RUN --mount=type=bind,source=shared-model-catalog.patch,target=/tmp/shared-model-catalog.patch \
     git -C /app apply --check /tmp/shared-model-catalog.patch \
-    && git -C /app apply /tmp/shared-model-catalog.patch
+    && git -C /app apply /tmp/shared-model-catalog.patch \
+    && groupadd --gid 1000 open-webui \
+    && useradd --uid 1000 --gid open-webui --home-dir /app/backend/data --no-create-home --shell /usr/sbin/nologin open-webui \
+    && chown open-webui:open-webui /app/backend/data
+
+ENV HOME=/app/backend/data \
+    WEBUI_SECRET_KEY_FILE=/app/backend/data/.webui_secret_key
 
 USER 1000:1000
