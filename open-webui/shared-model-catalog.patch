@@ -1,0 +1,300 @@
+diff --git a/backend/open_webui/main.py b/backend/open_webui/main.py
+index 572fde9c2c38198eb68bac06fa498d7a5460f47d..1ebaab3dcf05a33af7b53914c8ceacd143c0bd78 100644
+--- a/backend/open_webui/main.py
++++ b/backend/open_webui/main.py
+@@ -1181,9 +1181,11 @@ async def chat_completion(
+                         if fallback_model is not None
+                         else model_info
+                     )
+-                    await check_model_access(user, model, model_info=access_model_info)
++                    await check_model_access(
++                        user, model, model_info=access_model_info, shared_catalog=request.app.state.OPENAI_MODELS
++                    )
+                     if fallback_model is not None:
+-                        await check_model_access(user, fallback_model)
++                        await check_model_access(user, fallback_model, shared_catalog=request.app.state.OPENAI_MODELS)
+                 except Exception as e:
+                     raise e
+ 
+diff --git a/backend/open_webui/routers/openai.py b/backend/open_webui/routers/openai.py
+index 76a4507b49d79f2453214d6be2fb17a5e159fa1f..3b649f3dc7e58986d41cb7df8b32f087aa5dfdf4 100644
+--- a/backend/open_webui/routers/openai.py
++++ b/backend/open_webui/routers/openai.py
+@@ -51,6 +51,7 @@ from open_webui.utils.payload import (
+     apply_system_prompt_to_body,
+ )
+ from open_webui.utils.response import convert_responses_usage_to_chat_completions, get_responses_finish_reason
++from open_webui.utils.shared_catalog import SHARED_CATALOG_MARKER, shared_catalog_model, shares_catalog
+ from open_webui.utils.session_pool import (
+     cleanup_response,
+     get_client_timeout,
+@@ -745,6 +746,8 @@ async def get_filtered_models(models, user, db=None):
+         if model_info:
+             if user.id == model_info.user_id or model_info.id in accessible_model_ids:
+                 filtered_models.append(model)
++        elif shared_catalog_model(user.role, model):
++            filtered_models.append(model)
+     return filtered_models
+ 
+ 
+@@ -757,7 +760,7 @@ async def get_filtered_models(models, user, db=None):
+ async def get_all_models(request: Request, user: UserModel) -> dict[str, list]:
+     log.info('get_all_models()')
+ 
+-    enable_openai_api, api_base_urls, _, api_configs = await get_openai_runtime_config()
++    enable_openai_api, api_base_urls, api_keys, api_configs = await get_openai_runtime_config()
+     if not enable_openai_api:
+         request.app.state.OPENAI_MODELS = {}
+         return {'data': []}
+@@ -783,6 +786,11 @@ async def get_all_models(request: Request, user: UserModel) -> dict[str, list]:
+                 base_url = api_base_urls[idx]
+                 hostname = urlparse(base_url).hostname if base_url else None
+                 api_config = api_configs.get(str(idx), api_configs.get(base_url, {}))
++                key = api_keys[idx] if idx < len(api_keys) else None
++                share_discovery = (
++                    shares_catalog(base_url, api_config, key)
++                    and sum(url.rstrip('/') == base_url.rstrip('/') for url in api_base_urls) == 1
++                )
+ 
+                 for model in model_list:
+                     model_id = model.get('id') or model.get('name')
+@@ -803,6 +811,10 @@ async def get_all_models(request: Request, user: UserModel) -> dict[str, list]:
+                             'urlIdx': idx,
+                         }
+ 
++                        merged.pop(SHARED_CATALOG_MARKER, None)
++                        if share_discovery:
++                            merged[SHARED_CATALOG_MARKER] = True
++
+                         loaded = get_provider_model_loaded_state(
+                             model,
+                             provider,
+@@ -1501,9 +1513,7 @@ async def generate_chat_completion(
+             if not bypass_system_prompt:
+                 payload = await apply_system_prompt_to_body(system, payload, metadata, user)
+ 
+-        await check_model_access(user, model_info, bypass_filter)
+-    elif tether_model is None:
+-        await check_model_access(user, None, bypass_filter)
++        await check_model_access(user, model_info, bypass_filter, shared_catalog=request.app.state.OPENAI_MODELS)
+ 
+     # `relay` is closed with the response; the shared pool session never is.
+     session = relay = None
+@@ -1519,6 +1529,8 @@ async def generate_chat_completion(
+             models = request.app.state.OPENAI_MODELS
+         model = models.get(model_id)
+ 
++        if not model and model_info is None:
++            await check_model_access(user, None, bypass_filter)
+         if model:
+             idx = model['urlIdx']
+         else:
+@@ -1528,6 +1540,10 @@ async def generate_chat_completion(
+             )
+ 
+         url, key, api_config = await get_openai_connection(idx)
++        if shared_catalog_model(user.role, model) and not shares_catalog(url, api_config, key):
++            raise HTTPException(status_code=403, detail=ERROR_MESSAGES.MODEL_NOT_FOUND())
++        if model_info is None:
++            await check_model_access(user, None, bypass_filter, catalog_model=model)
+ 
+     prefix_id = api_config.get('prefix_id', None)
+     payload['model'] = strip_provider_model_prefix(payload['model'], prefix_id)
+diff --git a/backend/open_webui/utils/access_control/__init__.py b/backend/open_webui/utils/access_control/__init__.py
+index cc57a76101c187c575dd674c344a931f95e7d0a4..56ed6b5ad3871c68db33148502e06cd2e2e70ba3 100644
+--- a/backend/open_webui/utils/access_control/__init__.py
++++ b/backend/open_webui/utils/access_control/__init__.py
+@@ -10,6 +10,7 @@ from open_webui.models.access_grants import (
+ )
+ from open_webui.models.groups import Groups
+ from open_webui.models.users import UserModel
++from open_webui.utils.shared_catalog import shared_catalog_model
+ from sqlalchemy.ext.asyncio import AsyncSession
+ 
+ log = logging.getLogger(__name__)
+@@ -312,16 +313,14 @@ async def has_base_model_access(
+     user_role: str | None = None,
+     user_group_ids: set[str] | None = None,
+     db=None,
++    shared_catalog=None,
+ ) -> bool:
+     """
+     Walk the ``base_model_id`` chain and verify the caller has read access
+     at every hop.
+ 
+-    A base model without a ``model`` table row is admin-only, matching how
+-    unregistered models are treated for direct use (``get_filtered_models``
+-    hides them from non-admins and ``check_model_access`` rejects them), so
+-    a shared preset cannot be used to reach a base model the caller could
+-    not use directly.  Returns ``False`` the moment any hop denies access.
++    An unregistered base is admin-only unless its server connection shares its
++    discovered models. A preset still has to pass its own access check.
+     """
+     from open_webui.models.access_grants import AccessGrants
+     from open_webui.models.models import Models
+@@ -332,6 +331,8 @@ async def has_base_model_access(
+         seen.add(base_model_id)
+         base_model_info = await Models.get_model_by_id(base_model_id, db=db)
+         if base_model_info is None:
++            if shared_catalog_model(user_role, (shared_catalog or {}).get(base_model_id)):
++                return True
+             if user_role != 'admin':
+                 log.warning(
+                     'Model access denied: user_id=%r model_id=%r base_model_id=%r reason=base_model_unregistered',
+@@ -366,6 +367,9 @@ async def check_model_access(
+     user: UserModel,
+     model_info,
+     bypass_filter: bool = False,
++    *,
++    catalog_model=None,
++    shared_catalog=None,
+ ) -> None:
+     """
+     Enforce per-model read access for the given user.
+@@ -411,9 +415,11 @@ async def check_model_access(
+                 raise HTTPException(status_code=403, detail='Model not found')
+ 
+             # Enforce access on chained base models
+-            if not await has_base_model_access(user.id, model_info, user_role=user.role, user_group_ids=user_group_ids):
++            if not await has_base_model_access(
++                user.id, model_info, user_role=user.role, user_group_ids=user_group_ids, shared_catalog=shared_catalog
++            ):
+                 raise HTTPException(status_code=403, detail='Model not found')
+     else:
+-        if user.role != 'admin':
++        if user.role != 'admin' and not shared_catalog_model(user.role, catalog_model):
+             log.warning('Model access denied: user_id=%r reason=model_unregistered', user.id)
+             raise HTTPException(status_code=403, detail='Model not found')
+diff --git a/backend/open_webui/utils/chat.py b/backend/open_webui/utils/chat.py
+index fd0a4db51a7608c9fc2591f1389ce2caf0c1fa3b..e6b2e33abd975d2a179eb1330006c7faa0593231 100644
+--- a/backend/open_webui/utils/chat.py
++++ b/backend/open_webui/utils/chat.py
+@@ -140,7 +140,7 @@ async def generate_chat_completion(
+     # Check if user has access to the model
+     if not bypass_filter and user.role == 'user':
+         try:
+-            await check_model_access(user, model)
++            await check_model_access(user, model, shared_catalog=request.app.state.OPENAI_MODELS)
+         except Exception as e:
+             raise e
+ 
+@@ -182,7 +182,7 @@ async def generate_chat_completion(
+         if not bypass_filter and user.role == 'user':
+             selected_model = request.app.state.MODELS.get(selected_model_id)
+             if selected_model:
+-                await check_model_access(user, selected_model)
++                await check_model_access(user, selected_model, shared_catalog=request.app.state.OPENAI_MODELS)
+ 
+     if selected_model_id:
+         if form_data.get('stream') == True:
+diff --git a/backend/open_webui/utils/models.py b/backend/open_webui/utils/models.py
+index 2a59e80184bd9cbe463ff8558b6746d2f1e2cb53..17444f71a72ce4950977ffba86fba51151da7fe4 100644
+--- a/backend/open_webui/utils/models.py
++++ b/backend/open_webui/utils/models.py
+@@ -22,6 +22,7 @@ from open_webui.socket.utils import RedisDict
+ from open_webui.utils.access_control import has_access, has_base_model_access
+ from open_webui.utils.chat_variables import get_chat_variables_schema
+ from open_webui.utils.json_codec import JSONCodec
++from open_webui.utils.shared_catalog import SHARED_CATALOG_MARKER, shared_catalog_model
+ from open_webui.utils.plugin import (
+     get_function_module_from_cache,
+     get_functions_cache,
+@@ -88,6 +89,8 @@ async def get_all_base_models(request: Request, user: UserModel = None):
+ 
+     openai_models, ollama_models, function_models = await asyncio.gather(openai_task, ollama_task, function_task)
+ 
++    for model in function_models + ollama_models:
++        model.pop(SHARED_CATALOG_MARKER, None)
+     return function_models + openai_models + ollama_models
+ 
+ 
+@@ -532,7 +535,7 @@ async def add_tether_model(request: Request, user, model_id, models=None):
+     return {**dict(models.items()), model_id: tether_model} if tether_model else models
+ 
+ 
+-async def check_model_access(user, model, model_info=None, db=None):
++async def check_model_access(user, model, model_info=None, db=None, *, shared_catalog=None):
+     if model.get('owner_id') is not None and model.get('owner_id') == getattr(user, 'id', None):
+         # The caller's own connection, resolved from their settings.
+         return
+@@ -558,6 +561,8 @@ async def check_model_access(user, model, model_info=None, db=None):
+         # Callers that already fetched the row (chat completion entry) pass it in
+         if model_info is None or model_info.id != model.get('id'):
+             model_info = await Models.get_model_by_id(model.get('id'), db=db)
++        if model_info is None and shared_catalog_model(user.role, model):
++            return
+         if not model_info:
+             log.warning(
+                 'Model access denied: user_id=%r model_id=%r reason=model_unregistered',
+@@ -594,7 +599,8 @@ async def check_model_access(user, model, model_info=None, db=None):
+ 
+         # Enforce access on chained base models
+         if not await has_base_model_access(
+-            user.id, model_info, user_role=user.role, user_group_ids=user_group_ids, db=db
++            user.id, model_info, user_role=user.role, user_group_ids=user_group_ids, db=db,
++            shared_catalog=shared_catalog,
+         ):
+             raise Exception('Model not found')
+ 
+@@ -626,6 +632,12 @@ async def get_filtered_models(models, user, db=None):
+             db=db,
+         )
+ 
++        # A saved override keeps its own grants even when the provider connection is shared.
++        discovered = {model['id'] for model in models if shared_catalog_model(user.role, model)}
++        if discovered:
++            registered = await Models.get_models_by_ids(list(discovered), db=db)
++            discovered.difference_update(model.id for model in registered)
++
+         filtered_models = []
+         for model in models:
+             if model.get('arena'):
+@@ -640,6 +652,10 @@ async def get_filtered_models(models, user, db=None):
+                     filtered_models.append(model)
+                 continue
+ 
++            if model['id'] in discovered and shared_catalog_model(user.role, model):
++                filtered_models.append(model)
++                continue
++
+             model_info = model_infos.get(model['id'])
+             if model_info:
+                 if (
+diff --git a/backend/open_webui/utils/shared_catalog.py b/backend/open_webui/utils/shared_catalog.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..317ccfa66685ce0a1bbd350c6bf3fdfc88356f17
+--- /dev/null
++++ b/backend/open_webui/utils/shared_catalog.py
+@@ -0,0 +1,32 @@
++"""Access to base models discovered from one administrator-managed connection."""
++
++import os
++
++SHARED_OPENAI_CATALOG_URL = os.getenv('OPEN_WEBUI_SHARED_CATALOG_URL', '').strip().rstrip('/')
++SHARED_CATALOG_MARKER = '_open_webui_shared_catalog'
++
++
++def shares_catalog(url, connection, key):
++    # Per-user auth and manually supplied IDs are not the gateway's shared catalog.
++    return bool(
++        SHARED_OPENAI_CATALOG_URL
++        and key
++        and url.rstrip('/') == SHARED_OPENAI_CATALOG_URL
++        and connection.get('enable', True)
++        and connection.get('auth_type') in (None, 'bearer')
++        and not connection.get('model_ids')
++        and not connection.get('prefix_id')
++        and not connection.get('forward_cookies')
++        and not connection.get('headers')
++    )
++
++
++def shared_catalog_model(role, model):
++    return bool(
++        SHARED_OPENAI_CATALOG_URL
++        and role == 'user'
++        and model
++        and model.get(SHARED_CATALOG_MARKER) is True
++        and model.get('owned_by') == 'openai'
++        and not any(model.get(field) for field in ('preset', 'arena', 'pipe', 'pipeline', 'owner_id'))
++    )
