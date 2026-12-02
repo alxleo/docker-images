@@ -16,8 +16,23 @@ index 572fde9c2c38198eb68bac06fa498d7a5460f47d..1ebaab3dcf05a33af7b53914c8ceacd1
                  except Exception as e:
                      raise e
  
+diff --git a/backend/open_webui/routers/audio/realtime.py b/backend/open_webui/routers/audio/realtime.py
+index eea7605420800f3e48501e8b8ab330b6f28a32df..9a0dddc073e7d7ec693641b226931ac4e61ad2aa 100644
+--- a/backend/open_webui/routers/audio/realtime.py
++++ b/backend/open_webui/routers/audio/realtime.py
+@@ -434,7 +434,9 @@ async def realtime_call(ws: WebSocket):
+             and (user.role != 'admin' or not BYPASS_ADMIN_ACCESS_CONTROL)
+         ):
+             try:
+-                await check_model_access(user, model, model_info=model_info)
++                await check_model_access(
++                    user, model, model_info=model_info, shared_catalog=ws.app.state.OPENAI_MODELS
++                )
+             except Exception:
+                 raise ValueError('Chat model access denied') from None
+         protocol = CallProtocol(
 diff --git a/backend/open_webui/routers/openai.py b/backend/open_webui/routers/openai.py
-index 76a4507b49d79f2453214d6be2fb17a5e159fa1f..3b649f3dc7e58986d41cb7df8b32f087aa5dfdf4 100644
+index 76a4507b49d79f2453214d6be2fb17a5e159fa1f..847a73e250570540283fd287ec3596244ff38fdf 100644
 --- a/backend/open_webui/routers/openai.py
 +++ b/backend/open_webui/routers/openai.py
 @@ -51,6 +51,7 @@ from open_webui.utils.payload import (
@@ -28,7 +43,20 @@ index 76a4507b49d79f2453214d6be2fb17a5e159fa1f..3b649f3dc7e58986d41cb7df8b32f087
  from open_webui.utils.session_pool import (
      cleanup_response,
      get_client_timeout,
-@@ -745,6 +746,8 @@ async def get_filtered_models(models, user, db=None):
+@@ -632,8 +633,10 @@ async def speech(request: Request, user=Depends(get_verified_user)):
+         raise HTTPException(status_code=401, detail=ERROR_MESSAGES.OPENAI_NOT_FOUND)
+ 
+ 
+-async def get_all_models_responses(request: Request, user: UserModel) -> list:
+-    enable_openai_api, api_base_urls, api_keys, api_configs = await get_openai_runtime_config()
++async def get_all_models_responses(
++    request: Request, user: UserModel, runtime_config: tuple[bool, list[str], list[str], dict] | None = None
++) -> list:
++    enable_openai_api, api_base_urls, api_keys, api_configs = runtime_config or await get_openai_runtime_config()
+     if not enable_openai_api:
+         return []
+ 
+@@ -745,6 +748,8 @@ async def get_filtered_models(models, user, db=None):
          if model_info:
              if user.id == model_info.user_id or model_info.id in accessible_model_ids:
                  filtered_models.append(model)
@@ -37,16 +65,23 @@ index 76a4507b49d79f2453214d6be2fb17a5e159fa1f..3b649f3dc7e58986d41cb7df8b32f087
      return filtered_models
  
  
-@@ -757,7 +760,7 @@ async def get_filtered_models(models, user, db=None):
+@@ -757,12 +762,13 @@ async def get_filtered_models(models, user, db=None):
  async def get_all_models(request: Request, user: UserModel) -> dict[str, list]:
      log.info('get_all_models()')
  
 -    enable_openai_api, api_base_urls, _, api_configs = await get_openai_runtime_config()
-+    enable_openai_api, api_base_urls, api_keys, api_configs = await get_openai_runtime_config()
++    runtime_config = await get_openai_runtime_config()
++    enable_openai_api, api_base_urls, api_keys, api_configs = runtime_config
      if not enable_openai_api:
          request.app.state.OPENAI_MODELS = {}
          return {'data': []}
-@@ -783,6 +786,11 @@ async def get_all_models(request: Request, user: UserModel) -> dict[str, list]:
+ 
+-    responses = await get_all_models_responses(request, user=user)
++    responses = await get_all_models_responses(request, user=user, runtime_config=runtime_config)
+ 
+     def extract_data(response):
+         if response and 'data' in response:
+@@ -783,6 +789,11 @@ async def get_all_models(request: Request, user: UserModel) -> dict[str, list]:
                  base_url = api_base_urls[idx]
                  hostname = urlparse(base_url).hostname if base_url else None
                  api_config = api_configs.get(str(idx), api_configs.get(base_url, {}))
@@ -58,7 +93,7 @@ index 76a4507b49d79f2453214d6be2fb17a5e159fa1f..3b649f3dc7e58986d41cb7df8b32f087
  
                  for model in model_list:
                      model_id = model.get('id') or model.get('name')
-@@ -803,6 +811,10 @@ async def get_all_models(request: Request, user: UserModel) -> dict[str, list]:
+@@ -803,6 +814,10 @@ async def get_all_models(request: Request, user: UserModel) -> dict[str, list]:
                              'urlIdx': idx,
                          }
  
@@ -69,7 +104,7 @@ index 76a4507b49d79f2453214d6be2fb17a5e159fa1f..3b649f3dc7e58986d41cb7df8b32f087
                          loaded = get_provider_model_loaded_state(
                              model,
                              provider,
-@@ -1501,9 +1513,7 @@ async def generate_chat_completion(
+@@ -1501,9 +1516,7 @@ async def generate_chat_completion(
              if not bypass_system_prompt:
                  payload = await apply_system_prompt_to_body(system, payload, metadata, user)
  
@@ -80,7 +115,7 @@ index 76a4507b49d79f2453214d6be2fb17a5e159fa1f..3b649f3dc7e58986d41cb7df8b32f087
  
      # `relay` is closed with the response; the shared pool session never is.
      session = relay = None
-@@ -1519,6 +1529,8 @@ async def generate_chat_completion(
+@@ -1519,6 +1532,8 @@ async def generate_chat_completion(
              models = request.app.state.OPENAI_MODELS
          model = models.get(model_id)
  
@@ -89,7 +124,7 @@ index 76a4507b49d79f2453214d6be2fb17a5e159fa1f..3b649f3dc7e58986d41cb7df8b32f087
          if model:
              idx = model['urlIdx']
          else:
-@@ -1528,6 +1540,10 @@ async def generate_chat_completion(
+@@ -1528,6 +1543,10 @@ async def generate_chat_completion(
              )
  
          url, key, api_config = await get_openai_connection(idx)
@@ -165,6 +200,19 @@ index cc57a76101c187c575dd674c344a931f95e7d0a4..56ed6b5ad3871c68db33148502e06cd2
 +        if user.role != 'admin' and not shared_catalog_model(user.role, catalog_model):
              log.warning('Model access denied: user_id=%r reason=model_unregistered', user.id)
              raise HTTPException(status_code=403, detail='Model not found')
+diff --git a/backend/open_webui/utils/actions.py b/backend/open_webui/utils/actions.py
+index e435dd1eb2996bcb347d2016f9c623f71c447290..7345f0434e27c1c432c51e2fe36ee4bc46d9948c 100644
+--- a/backend/open_webui/utils/actions.py
++++ b/backend/open_webui/utils/actions.py
+@@ -50,7 +50,7 @@ async def chat_action(request: Request, action_id: str, form_data: dict, user: A
+ 
+     # The checks apply to shared models; the caller's own models are theirs.
+     if model.get('owner_id') != user.id and user.role != 'admin':
+-        await check_model_access(user, model)
++        await check_model_access(user, model, shared_catalog=request.app.state.OPENAI_MODELS)
+         # model['actions'] entries are '<function_id>' or '<function_id>.<sub_id>';
+         # the function id is always the prefix.
+         surfaced_action_ids = {item.get('id', '').split('.', 1)[0] for item in model.get('actions', [])}
 diff --git a/backend/open_webui/utils/chat.py b/backend/open_webui/utils/chat.py
 index fd0a4db51a7608c9fc2591f1389ce2caf0c1fa3b..e6b2e33abd975d2a179eb1330006c7faa0593231 100644
 --- a/backend/open_webui/utils/chat.py
@@ -187,6 +235,19 @@ index fd0a4db51a7608c9fc2591f1389ce2caf0c1fa3b..e6b2e33abd975d2a179eb1330006c7fa
  
      if selected_model_id:
          if form_data.get('stream') == True:
+diff --git a/backend/open_webui/utils/embeddings.py b/backend/open_webui/utils/embeddings.py
+index e94a0ee21cb905cc5db63201f2124bc8629e2889..a816c6102adba2c76ee237ca81f4bc3a2678f3f2 100644
+--- a/backend/open_webui/utils/embeddings.py
++++ b/backend/open_webui/utils/embeddings.py
+@@ -61,7 +61,7 @@ async def generate_embeddings(
+ 
+     # Access filtering
+     if not bypass_filter and user.role == 'user':
+-        await check_model_access(user, model)
++        await check_model_access(user, model, shared_catalog=request.app.state.OPENAI_MODELS)
+ 
+     # Ollama backend — use /api/embed which supports batch input natively
+     if model.get('owned_by') == 'ollama':
 diff --git a/backend/open_webui/utils/models.py b/backend/open_webui/utils/models.py
 index 2a59e80184bd9cbe463ff8558b6746d2f1e2cb53..17444f71a72ce4950977ffba86fba51151da7fe4 100644
 --- a/backend/open_webui/utils/models.py

@@ -153,6 +153,25 @@ with TestClient(app) as client:
     assert not completions(client, regular, NEW_BASE).is_success
     assert requests == before
 
+    for urls, expected in (([other_url, shared_url], {PUBLIC_BASE}), ([shared_url, shared_url], set())):
+        body(
+            client.post(
+                "/openai/config/update",
+                headers=admin,
+                json={
+                    "ENABLE_OPENAI_API": True,
+                    "OPENAI_API_BASE_URLS": urls,
+                    "OPENAI_API_KEYS": ["fixture-key-1", "fixture-key-2"],
+                    "OPENAI_API_CONFIGS": {},
+                },
+            )
+        )
+        assert model_ids(client, regular) == expected
+        if expected:
+            assert body(completions(client, regular, PUBLIC_BASE))["model"] == PUBLIC_BASE
+            assert requests[-1] == (True, PUBLIC_BASE)
+
+    before = list(requests)
     with patch.object(shared_catalog, "SHARED_OPENAI_CATALOG_URL", ""):
         assert model_ids(client, regular) == set()
         assert not completions(client, regular, PUBLIC_BASE).is_success
