@@ -11,7 +11,9 @@ RUN --mount=type=bind,source=shared-model-catalog.patch,target=/tmp/shared-model
     && useradd --uid 1000 --gid open-webui --home-dir /app/backend/data --no-create-home --shell /usr/sbin/nologin open-webui \
     && chown open-webui:open-webui /app/backend/data
 
-ENV HOME=/app/backend/data \
-    WEBUI_SECRET_KEY_FILE=/app/backend/data/.webui_secret_key
+ENV HOME=/app/backend/data
+# This value is only the path where upstream start.sh reads the generated key.
+# hadolint ignore=DL3064
+ENV WEBUI_SECRET_KEY_FILE=/app/backend/data/.webui_secret_key
 
 USER 1000:1000
