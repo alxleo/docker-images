@@ -9,7 +9,8 @@ RUN --mount=type=bind,source=shared-model-catalog.patch,target=/tmp/shared-model
     && git -C /app apply /tmp/shared-model-catalog.patch \
     && groupadd --gid 1000 open-webui \
     && useradd --uid 1000 --gid open-webui --home-dir /app/backend/data --no-create-home --shell /usr/sbin/nologin open-webui \
-    && chown open-webui:open-webui /app/backend/data
+    && chown open-webui:open-webui /app/backend/data /app/backend/data/cache \
+    && chown -R open-webui:open-webui /app/backend/open_webui/static
 
 ENV HOME=/app/backend/data
 # This value is only the path where upstream start.sh reads the generated key.
