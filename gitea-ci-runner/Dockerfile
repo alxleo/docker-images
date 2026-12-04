@@ -10,7 +10,7 @@
 # Every tool pin lives in mise.toml, which `mise install` reads below; this
 # file holds no tool versions.
 
-FROM ghcr.io/jdx/mise:2026.11.6@sha256:d4de1845114f6d73e90e15f7642885f74f3ca93074491038a2b9c43e4b897f21 AS mise
+FROM ghcr.io/jdx/mise:2026.12.3@sha256:84ae3892bf31428dc0b825051af7da14b16b72c997bfc7cf72646764e2fe9d0b AS mise
 
 # Pin the upstream multi-arch Bun index while retaining mise's tool metadata.
 # This helper stage is mounted into the final RUN and is never published.
