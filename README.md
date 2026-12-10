@@ -11,7 +11,6 @@ Auto-discovered from `*/Dockerfile`. Per-image config in optional `.ci.json` fil
 | `mcp-auth-proxy` | OAuth proxy on Alpine runtime (homelab compose needs /bin/sh for secret-loading entrypoint) | Upstream ships an image with /bin/sh and `*_FILE` env-var support |
 | `gitea-ci-runner` | Pinned Python, Node, lint, Kubernetes, and automation CLIs for Gitea Actions | When the homelab workflows no longer need a shared job image |
 | `arc-runner` | GitHub Actions runner pool image for GARM, inheriting gitea-ci-runner | When GitHub-hosted runners cover the homelab's runner pool |
-| `reading-room-runner` | arc-runner with the reading-room repository's Qt SDKs, Rust toolchain and mise tools baked in, so its jobs skip about 760 MB of downloads | When that repository leaves the homelab runner pool |
 | `mcp-reddit` | Custom Reddit search server backed by SearXNG and archives | Reddit restores viable personal API access |
 | `finrobot-mcp` | FinRobot V2 API plus a restricted OpenAPI MCP facade | FinRobot V2 ships a supported MCP server |
 | `litellm` | Patched LiteLLM LTS proxy for the homelab AI gateway and workstation control-plane | Upstream image needs no patches |
@@ -27,6 +26,7 @@ images receive no new builds or security updates.
 
 | Image | Replacement |
 |-------|-------------|
+| `reading-room-runner` | Use the common `arc-runner` image. |
 | `caddy-cloudflare` | The routing tests use stock Caddy. Deployments that use plugins need their own module build. |
 | `docs-hub` | Service retired. |
 | `homelab-observer` | Observer workload retired. |
