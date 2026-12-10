@@ -68,10 +68,10 @@ kube-linter = "0.8.3"
 pluto = "5.24.5"
 "github:home-operations/flate" = "0.6.5"
 "github:fluxcd/flux-schema" = "0.17.0"
+flux-operator-mcp = "0.62.1"
 
 [tool_alias]
 openobserve-cli = "http:openobserve-cli"
-flux-operator-mcp = "http:flux-operator-mcp"
 
 [tools."github:kubernetes-sigs/kwok"]
 version = "0.8.0"
@@ -90,12 +90,3 @@ bin = "openobserve-cli"
 macos-arm64 = { url = "https://github.com/AngelMsger/openobserve-cli/releases/download/v0.18.0/openobserve-cli-darwin-arm64", checksum = "sha256:10baff2c22594dbc2927bc4bbbf9b4571824a3ea66694a3cf156d0cccbe0940d" }
 linux-x64 = { url = "https://github.com/AngelMsger/openobserve-cli/releases/download/v0.18.0/openobserve-cli-linux-amd64", checksum = "sha256:8937e3662c563fa9f7454e5859b636633d2defa7fa7cffc894fc11e173bfe1a1" }
 linux-arm64 = { url = "https://github.com/AngelMsger/openobserve-cli/releases/download/v0.18.0/openobserve-cli-linux-arm64", checksum = "sha256:78a50e50beb94cec7638bddda2b4987303cd2186a5bddf350d88bfe11b01c7cf" }
-
-[tools.flux-operator-mcp]
-version = "0.62.1"
-bin = "flux-operator-mcp"
-
-[tools.flux-operator-mcp.platforms]
-macos-arm64 = { url = "https://github.com/controlplaneio-fluxcd/flux-operator/releases/download/v0.62.1/flux-operator-mcp_0.62.1_darwin_arm64.tar.gz", checksum = "sha256:138d3a45d442481df15504607b36342db334ca42d8c82021881c43c020614b1f" }
-linux-x64 = { url = "https://github.com/controlplaneio-fluxcd/flux-operator/releases/download/v0.62.1/flux-operator-mcp_0.62.1_linux_amd64.tar.gz", checksum = "sha256:13ec856169d8a2905e822bdfad761728290d7b9d72c3f68ab3f39b1508e80327" }
-linux-arm64 = { url = "https://github.com/controlplaneio-fluxcd/flux-operator/releases/download/v0.62.1/flux-operator-mcp_0.62.1_linux_arm64.tar.gz", checksum = "sha256:6a3d9345b25a3662879c81587854b7ba9a130e8d8eb353379fd10da797444a7e" }
