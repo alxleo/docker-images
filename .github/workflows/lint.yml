@@ -16,39 +16,37 @@ env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
 jobs:
+  scope:
+    if: github.event_name == 'pull_request'
+    uses: alxleo/coding-standards/.github/workflows/pr-scope.yml@v1.20.3 # zizmor: ignore[unpinned-uses] (immutable release)
+    with:
+      runner: ubuntu-latest
+
+  stock-lint:
+    needs: scope
+    if: >-
+      !cancelled() && (github.event_name == 'push' ||
+      (needs.scope.result == 'success' && needs.scope.outputs.markdown-only != 'true'))
+    uses: alxleo/coding-standards/.github/workflows/stock-lint.yml@v1.20.3 # zizmor: ignore[unpinned-uses] (immutable release)
+    with:
+      runner: ubuntu-latest
+      consumer-config: .mega-linter.yml
+      pyright-project: mcp-search
+
   megalinter:
     # Keep the required status context during the implementation cutover.
     name: coding-standards
+    needs: [scope, stock-lint]
+    if: always()
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 2
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: re-actors/alls-green@05ac9388f0aebcb5727afa17fcccfecd6f8ec5fe # v1.2.2
         with:
-          fetch-depth: 0
-          persist-credentials: false
-      - name: Detect Markdown-only changes
-        id: markdown-scope
-        if: github.event_name == 'pull_request'
-        shell: bash
-        run: git diff --name-only --no-renames HEAD^1 HEAD -- . ':(exclude,icase,glob)**/*.md' | awk 'END { print "markdown_only=" (NR == 0) }' >> "$GITHUB_OUTPUT"
-      - name: Check out shared lint config
-        if: steps.markdown-scope.outputs.markdown_only != '1'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: alxleo/coding-standards
-          ref: 671b81a7d297fc81b56962b294ada8eb3f2587cd
-          path: .stock-megalinter-policy
-          sparse-checkout: |
-            lint-configs
-          persist-credentials: false
-      - name: Run stock MegaLinter
-        if: steps.markdown-scope.outputs.markdown_only != '1'
-        uses: oxsecurity/megalinter/flavors/python@f2fe8c1cba37091848df3e524066c8c23ef353ed # v10.2.0
-        env:
-          # Betterleaks launches Git against the runner-owned workspace.
-          GIT_CONFIG_COUNT: "1"
-          GIT_CONFIG_KEY_0: safe.directory
-          GIT_CONFIG_VALUE_0: /github/workspace
+          jobs: ${{ toJSON(needs) }}
+          allowed-skips: >-
+            ${{ github.event_name == 'push' && 'scope' ||
+                needs.scope.outputs.markdown-only == 'true' && 'stock-lint' || '[]' }}
 
   pytest:
     name: pytest
@@ -106,4 +104,4 @@ jobs:
         run: conftest test --parser dockerfile -p policy/ -- */Dockerfile mcp/Dockerfile.*
       - if: steps.markdown-scope.outputs.markdown_only != '1'
         name: Test Compose policies
-        run: conftest test --parser yaml -p policy/ -- test/docker-compose*.yml examples/docker-compose.yml
+        run: conftest test --parser yaml -p policy/ --ignore '' -- test/docker-compose*.yml examples/docker-compose.yml
