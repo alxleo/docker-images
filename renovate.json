@@ -9,7 +9,7 @@
   "prHourlyLimit": 8,
   "prConcurrentLimit": 20,
   "constraints": {
-    "mise": "v2026.11.6"
+    "mise": "v2026.12.6"
   },
   "packageRules": [
     {
@@ -63,6 +63,18 @@
         "oven-sh/bun"
       ],
       "groupName": "prepared CI Bun"
+    },
+    {
+      "description": "Renovate's mise writes gitea-ci-runner/mise.lock and the image's mise installs from it; both pins must move together.",
+      "matchDepNames": [
+        "ghcr.io/jdx/mise",
+        "mise"
+      ],
+      "matchDepTypes": [
+        "stage",
+        "tool-constraint"
+      ],
+      "groupName": "mise"
     },
     {
       "matchManagers": [
