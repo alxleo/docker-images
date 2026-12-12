@@ -24,7 +24,7 @@ FROM docker.gitea.com/runner-images:ubuntu-26.04@sha256:203ba5eff144b485821fc41c
 
 # Ubuntu publishes a multi-platform index; pinning the mirrored index keeps
 # amd64 and arm64 jobs on the same reviewed release.
-FROM ghcr.io/alxleo/base-images/ubuntu:26.04@sha256:c202756ac899790f16463da49f57a89b442a4f86e789b78d37819c8400bf15e8
+FROM ghcr.io/alxleo/base-images/ubuntu:26.04@sha256:df3380f033d0c075b56eecb110ae359631b8536edd60363b4842d12c856a7448
 
 LABEL org.opencontainers.image.source="https://github.com/alxleo/docker-images" \
       org.opencontainers.image.title="Gitea CI runner job image" \
