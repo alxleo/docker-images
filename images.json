@@ -21,6 +21,7 @@
     "transmute",
     "manyfold",
     "mcp-search",
-    "open-terminal-opencode"
+    "open-terminal-opencode",
+    "open-webui"
   ]
 }
