@@ -1,0 +1,2 @@
+# The repository policy checks these integration fixtures separately.
+ignore = '^test/docker-compose\.(test|mcp-e2e)\.yml$'
