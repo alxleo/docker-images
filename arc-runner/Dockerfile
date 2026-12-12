@@ -1,4 +1,4 @@
-# syntax=docker/dockerfile:1.28
+# syntax=docker/dockerfile:1.29
 
 FROM ghcr.io/actions/actions-runner:2.338.2@sha256:6d0b2d80d80f143f77dcb676e50920100bbb547e39e883454d57f45ab8c31300 AS runner
 FROM ghcr.io/alxleo/gitea-ci-runner:latest@sha256:08397984bf3c8df9a0e9bac933e4cb6c05726feec38e1a2e8461517f4d0e7348

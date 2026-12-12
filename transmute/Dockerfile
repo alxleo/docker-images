@@ -1,4 +1,4 @@
-# syntax=docker/dockerfile:1.28
+# syntax=docker/dockerfile:1.29
 # Upstream: https://github.com/transmute-app/transmute/tree/v2.1.1
 # Preserve filenames/layout, set quality and retention defaults, and recover interrupted conversions.
 # Drop each patch when its behavior is provided by upstream.
