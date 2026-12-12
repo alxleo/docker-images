@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.28
 # Official signed Docker Hub mirror; publishing remains ghcr.io/alxleo/litellm.
-FROM docker.io/litellm/litellm:v1.108.5@sha256:008a5916c0a0ca6f4f6ad64969f6a4ef6f03ce885a639f3d97fd53665754ce48
+FROM docker.io/litellm/litellm:v1.113.3@sha256:64fa7b0363586fbf7bb4498d602cc41fe1b9419d2dda0851a3ff269ff11a3dbb
 
 LABEL org.opencontainers.image.source="https://github.com/alxleo/docker-images"
 
