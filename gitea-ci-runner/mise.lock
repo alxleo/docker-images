@@ -201,16 +201,20 @@ url_api = "https://api.github.com/repos/d2lang/d2/releases/assets/549448945"
 
 [[tools.flux-operator-mcp]]
 version = "0.62.1"
-backend = "http:flux-operator-mcp"
+backend = "aqua:controlplaneio-fluxcd/flux-operator/flux-operator-mcp"
 specifiers = ["0.62.1"]
 
 [tools.flux-operator-mcp."platforms.linux-arm64"]
 checksum = "sha256:6a3d9345b25a3662879c81587854b7ba9a130e8d8eb353379fd10da797444a7e"
 url = "https://github.com/controlplaneio-fluxcd/flux-operator/releases/download/v0.62.1/flux-operator-mcp_0.62.1_linux_arm64.tar.gz"
+url_api = "https://api.github.com/repos/controlplaneio-fluxcd/flux-operator/releases/assets/682028425"
+provenance = "github-attestations"
 
 [tools.flux-operator-mcp."platforms.linux-x64"]
 checksum = "sha256:13ec856169d8a2905e822bdfad761728290d7b9d72c3f68ab3f39b1508e80327"
 url = "https://github.com/controlplaneio-fluxcd/flux-operator/releases/download/v0.62.1/flux-operator-mcp_0.62.1_linux_amd64.tar.gz"
+url_api = "https://api.github.com/repos/controlplaneio-fluxcd/flux-operator/releases/assets/682028437"
+provenance = "github-attestations"
 
 [[tools.flux2]]
 version = "2.10.0"
