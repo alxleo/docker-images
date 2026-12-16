@@ -8,13 +8,13 @@ Auto-discovered from `*/Dockerfile`. Per-image config in optional `.ci.json` fil
 
 | Image | Why | Remove when |
 |-------|-----|-------------|
+| `bookorbit-mcp` | Native BookOrbit HTTP server for amd64 and arm64, with read-only mode enabled by default | [Upstream](https://github.com/joshstrange/bookorbit-mcp) publishes a public image for both architectures |
 | `mcp-auth-proxy` | OAuth proxy on Alpine runtime (homelab compose needs /bin/sh for secret-loading entrypoint) | Upstream ships an image with /bin/sh and `*_FILE` env-var support |
 | `gitea-ci-runner` | Pinned Python, Node, lint, Kubernetes, and automation CLIs for Gitea Actions | When the homelab workflows no longer need a shared job image |
 | `arc-runner` | GitHub Actions runner pool image for GARM, inheriting gitea-ci-runner | When GitHub-hosted runners cover the homelab's runner pool |
 | `mcp-reddit` | Custom Reddit search server backed by SearXNG and archives | Reddit restores viable personal API access |
 | `finrobot-mcp` | FinRobot V2 API plus a restricted OpenAPI MCP facade | FinRobot V2 ships a supported MCP server |
 | `litellm` | Patched LiteLLM LTS proxy for the homelab AI gateway and workstation control-plane | Upstream image needs no patches |
-| `open-webui` | Read access to dynamically discovered base models from one configured OpenAI-compatible connection | Open WebUI ships a connection-level grant that preserves saved model permissions |
 | `mcp-openbb` | OpenBB native Streamable HTTP MCP with SEC, FRED, ECB, IMF, CBOE, Nasdaq, BLS, Federal Reserve, and Yahoo Finance extensions | OpenBB ships a native image with the same policy controls |
 | `transmute` | Transmute app runtime with household quality and retention defaults | Never (custom application) |
 | `open-terminal-opencode` | Upstream Open Terminal OpenShift image with the pinned OpenCode CLI for native ACP | An upstream Open Terminal OpenShift image includes OpenCode |
