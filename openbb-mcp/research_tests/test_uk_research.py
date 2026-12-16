@@ -54,6 +54,13 @@ def _ishares_html(ticker: str = "IGLT") -> bytes:
     objects = [
         {"label": "ISIN", "value": isin},
         {"label": "ISIN", "value": ["US0378331005"]},
+        {
+            "label": "Total Expense Ratio",
+            "asOfLabel": "Total Expense Ratio as of",
+            "value": 0.07,
+            "formattedValue": "0.07",
+            "formattedAsOfDate": None,
+        },
         {"label": "Total Expense Ratio", "value": 0.07, "formattedValue": "0.07%", "formattedAsOfDate": None},
         {"label": "Effective Duration", "value": 7.01, "formattedValue": "7.01", "formattedAsOfDate": "12/Oct/2026"},
         {
@@ -62,7 +69,12 @@ def _ishares_html(ticker: str = "IGLT") -> bytes:
             "formattedValue": "10.20",
             "formattedAsOfDate": "12/Oct/2026",
         },
-        {"label": "Weighted Average YTM", "value": 5.2, "formattedValue": "5.20%", "formattedAsOfDate": "12/Oct/2026"},
+        {
+            "label": "Average Yield to Maturity",
+            "value": 5.2,
+            "formattedValue": "5.20%",
+            "formattedAsOfDate": "12/Oct/2026",
+        },
         {
             "label": "12 Month Trailing Dividend Distribution Yield",
             "value": 4.5,
@@ -198,6 +210,17 @@ class IsharesResearchTests(unittest.TestCase):
         malformed_value = _ishares_html().replace(b'"value": 0.07', b'"value": true')
         with self.assertRaises(HTTPException):
             parse_ishares_profile_html(malformed_value, "IGLT")
+
+    def test_repeated_fact_keeps_the_copy_with_its_unit(self) -> None:
+        result = parse_ishares_profile_html(_ishares_html(), "IGLT")
+        ter = next(item for item in result["metrics"] if item["metric"] == "total_expense_ratio")
+        self.assertEqual(ter["upstream_formatted_value"], "0.07%")
+
+    def test_repeated_facts_that_disagree_are_rejected(self) -> None:
+        conflicting = _ishares_html().replace(b'"value": 0.07', b'"value": 0.08', 1)
+        with self.assertRaises(HTTPException) as caught:
+            parse_ishares_profile_html(conflicting, "IGLT")
+        self.assertEqual(caught.exception.status_code, 502)
 
     def test_profile_route_has_stable_openapi_and_mcp_names(self) -> None:
         paths = app.openapi()["paths"]

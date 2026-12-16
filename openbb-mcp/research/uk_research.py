@@ -393,7 +393,7 @@ def parse_ishares_profile_html(raw: bytes, ticker: str) -> dict[str, Any]:
         ("total_expense_ratio", "Total Expense Ratio", "decimal_ratio", _percent_decimal),
         ("effective_duration", "Effective Duration", "years", _issuer_number),
         ("weighted_average_maturity", "Weighted Avg Maturity", "years", _issuer_number),
-        ("weighted_average_ytm", "Weighted Average YTM", "decimal_rate", _percent_decimal),
+        ("weighted_average_ytm", "Average Yield to Maturity", "decimal_rate", _percent_decimal),
         (
             "trailing_12m_distribution_yield",
             "12 Month Trailing Dividend Distribution Yield",
@@ -488,8 +488,11 @@ def _json_leaf_objects(text: str) -> list[dict[str, JsonValue]]:
 
 
 def _one_labelled_object(objects: list[IssuerLeaf], label: str) -> IssuerLeaf:
-    matches = [item for item in objects if item.label == label]
-    if len(matches) != 1:
+    # The page header repeats some facts without their unit; every copy must agree.
+    matches = sorted((item for item in objects if item.label == label), key=lambda item: bool(item.asOfLabel))
+    if not matches or any(
+        (item.value, item.formattedAsOfDate) != (matches[0].value, matches[0].formattedAsOfDate) for item in matches
+    ):
         _ishares_failure()
     return matches[0]
 
