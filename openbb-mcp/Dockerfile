@@ -12,8 +12,10 @@ ENV HOME=/home/app \
     OPENBB_SEC_CACHE_DIR=/cache/sec \
     OPENBB_FRED_DISK_CACHE_DIR=/cache/fred \
     OPENBB_ECB_CACHE_DIR=/cache/ecb \
-    MCP_PORT=8080
+    MCP_PORT=8080 \
+    PYTHONPATH=/opt/openbb-research
 
+COPY research /opt/openbb-research
 COPY disable_mutating_tools.py /tmp/disable_mutating_tools.py
 COPY patch_provider_sources.py /tmp/patch_provider_sources.py
 COPY build-requirements.txt requirements.txt /tmp/
