@@ -18,7 +18,8 @@ COPY --from=build /app/package.json /app/LICENSE ./
 COPY --from=build /app/dist ./dist
 COPY --from=build /app/node_modules ./node_modules
 RUN mkdir /cache && chown node:node /cache
-USER node
+# user-has-group:exempt=1000 -- the Node base provides node at uid and gid 1000
+USER 1000:1000
 EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s \
     CMD ["sh", "-c", "exec wget -qO- http://127.0.0.1:${MCP_HTTP_PORT}/health"]
