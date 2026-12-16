@@ -26,8 +26,7 @@ from uk_research import (
 
 def _workbook(first_date: date | str = date(2026, 10, 9), second_date: date | str = date(2026, 10, 12)) -> bytes:
     workbook = Workbook()
-    forward = workbook.active
-    forward.title = "2. fwd curve"
+    forward = workbook.create_sheet("2. fwd curve")
     forward.append(("Years:", 1, 5))
     forward.append((first_date, 0, -0.1))
     forward.append((second_date, 0.1, -0.2))
@@ -155,6 +154,17 @@ class BoeResearchTests(unittest.TestCase):
         with self.assertRaises(HTTPException) as caught:
             parse_boe_latest_zip(b"not a zip")
         self.assertEqual(caught.exception.status_code, 502)
+
+    def test_workbook_without_declared_dimensions_is_rejected_as_upstream_error(self) -> None:
+        workbook = Workbook(write_only=True)
+        for title in ("2. fwd curve", "4. spot curve"):
+            workbook.create_sheet(title).append(("Years:", 1, 5))
+        output = BytesIO()
+        workbook.save(output)
+        with self.assertRaises(HTTPException) as caught:
+            parse_boe_latest_zip(_boe_archive(output.getvalue()))
+        self.assertEqual(caught.exception.status_code, 502)
+        self.assertEqual(caught.exception.detail, BOE_FAILURE)
 
     def test_date_prefix_in_malformed_text_is_not_an_observation_date(self) -> None:
         raw = _boe_archive(_workbook("2026-10-09-not-a-date", "2026-10-12-not-a-date"))

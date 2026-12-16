@@ -6,7 +6,7 @@ from datetime import UTC, date, datetime
 from hashlib import sha256
 from html import unescape
 from io import BytesIO
-from typing import Any, Literal, NoReturn
+from typing import TYPE_CHECKING, Any, Literal, NoReturn, cast
 from zipfile import BadZipFile, ZipFile
 
 import httpx
@@ -14,7 +14,10 @@ from fastapi import APIRouter, HTTPException
 from openpyxl import load_workbook
 from pydantic import BaseModel, ConfigDict, JsonValue, StrictFloat, StrictInt, TypeAdapter, ValidationError
 
-BOE_LATEST_URL = "https://www.bankofengland.co.uk/-/media/boe/files/statistics/yield-curves/latest-yield-curve-data.zip"
+if TYPE_CHECKING:
+    from openpyxl.worksheet._read_only import ReadOnlyWorksheet
+
+BOE_LATEST_URL ="https://www.bankofengland.co.uk/-/media/boe/files/statistics/yield-curves/latest-yield-curve-data.zip"
 ISHARES_PRODUCTS = {
     "IGLT": {
         "url": "https://www.ishares.com/uk/individual/en/products/251806/iglt?siteEntryPassthrough=true&switchLocale=y",
@@ -314,24 +317,19 @@ def _parse_boe_workbook(raw: bytes, curve_type: str, *, max_rows: int) -> list[d
 
         output: list[dict[str, Any]] = []
         for sheet_name, metric in sheet_map.items():
-            sheet = workbook[sheet_name]
+            sheet = cast("ReadOnlyWorksheet", workbook[sheet_name])
             declared_rows, declared_columns = sheet.max_row, sheet.max_column
             sheet.reset_dimensions()
             sheet.calculate_dimension(force=True)
-            if sheet.max_row > declared_rows or sheet.max_column > declared_columns:
+            rows, columns = sheet.max_row, sheet.max_column
+            if declared_rows is None or declared_columns is None or rows is None or columns is None:
                 _boe_failure()
-            if sheet.max_column > MAX_BOE_SHEET_COLUMNS or sheet.max_row > MAX_BOE_SHEET_ROWS:
+            if rows > declared_rows or columns > declared_columns:
+                _boe_failure()
+            if columns > MAX_BOE_SHEET_COLUMNS or rows > MAX_BOE_SHEET_ROWS:
                 _boe_failure()
 
-            values = list(
-                sheet.iter_rows(
-                    min_row=1,
-                    max_row=min(sheet.max_row, MAX_BOE_SHEET_ROWS),
-                    min_col=1,
-                    max_col=min(sheet.max_column, MAX_BOE_SHEET_COLUMNS),
-                    values_only=True,
-                )
-            )
+            values = list(sheet.iter_rows(min_row=1, max_row=rows, min_col=1, max_col=columns, values_only=True))
             header_index = next(
                 (
                     index
