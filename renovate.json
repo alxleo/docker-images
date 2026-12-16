@@ -11,7 +11,35 @@
   "constraints": {
     "mise": "v2026.12.6"
   },
+  "customManagers": [
+    {
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^bookorbit-mcp\\/Dockerfile$/"
+      ],
+      "matchStrings": [
+        "# joshstrange/bookorbit-mcp (?<currentValue>v\\S+)\\s+ADD https://github\\.com/joshstrange/bookorbit-mcp\\.git#(?<currentDigest>[a-f0-9]{40})"
+      ],
+      "depNameTemplate": "joshstrange/bookorbit-mcp",
+      "datasourceTemplate": "github-tags"
+    },
+    {
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^bookorbit-mcp\\/\\.ci\\.json$/"
+      ],
+      "matchStrings": [
+        "\"tag\":\\s*\"(?<currentValue>v[^\"]+)\""
+      ],
+      "depNameTemplate": "joshstrange/bookorbit-mcp",
+      "datasourceTemplate": "github-tags"
+    }
+  ],
   "packageRules": [
+    {
+      "matchPackageNames": ["joshstrange/bookorbit-mcp"],
+      "groupName": "BookOrbit MCP"
+    },
     {
       "matchManagers": ["pip_requirements"],
       "matchFileNames": ["openbb-mcp/requirements.txt"],

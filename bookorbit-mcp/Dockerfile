@@ -3,10 +3,8 @@ FROM ghcr.io/alxleo/base-images/node:26-alpine@sha256:86e5f875d14818ce8131f24a3e
 FROM base AS build
 WORKDIR /app
 # joshstrange/bookorbit-mcp v0.6.2
-ADD --checksum=sha256:dbf0278a2be9020ec91b81d61943a9228f7c98dbd0c1517277f68b93c2b600b4 \
-    https://codeload.github.com/joshstrange/bookorbit-mcp/tar.gz/bee93ecda5d25a8c6d5f0fb9a1891b67cfafcd50 /tmp/source.tar.gz
-RUN tar -xzf /tmp/source.tar.gz --strip-components=1 \
-    && npm ci --ignore-scripts \
+ADD https://github.com/joshstrange/bookorbit-mcp.git#bee93ecda5d25a8c6d5f0fb9a1891b67cfafcd50 ./
+RUN npm ci --ignore-scripts \
     && npm run build \
     && npm prune --omit=dev --ignore-scripts
 
