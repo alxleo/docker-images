@@ -1,4 +1,6 @@
 certifi>=2026.10.19
+httpx>=0.28.1
+openpyxl>=3.1.5
 pillow>=13.0.0
 openbb-core==2.0.1
 openbb-mcp-server==2.0.1
