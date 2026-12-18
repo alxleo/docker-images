@@ -15,7 +15,7 @@ Auto-discovered from `*/Dockerfile`. Per-image config in optional `.ci.json` fil
 | `reading-room-runner` | arc-runner with the reading-room repository's Qt SDKs, Rust toolchain and mise tools baked in, so its jobs skip about 760 MB of downloads | When that repository leaves the homelab runner pool |
 | `mcp-reddit` | Custom Reddit search server backed by SearXNG and archives | Reddit restores viable personal API access |
 | `finrobot-mcp` | FinRobot V2 API plus a restricted OpenAPI MCP facade | FinRobot V2 ships a supported MCP server |
-| `litellm` | Patched LiteLLM LTS proxy for the homelab AI gateway and workstation control-plane | Upstream image needs no patches |
+| `litellm` | LiteLLM with gateway pricing, MCP admission and subscription fixes | Upstream passes the offline pricing and MCP tests |
 | `mcp-openbb` | OpenBB native Streamable HTTP MCP with SEC, FRED, ECB, IMF, CBOE, Nasdaq, BLS, Federal Reserve, and Yahoo Finance extensions | OpenBB ships a native image with the same policy controls |
 | `transmute` | Transmute app runtime with household quality and retention defaults | Never (custom application) |
 | `open-terminal-opencode` | Upstream Open Terminal OpenShift image with the pinned OpenCode CLI for native ACP | An upstream Open Terminal OpenShift image includes OpenCode |

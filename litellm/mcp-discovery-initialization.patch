@@ -1,6 +1,6 @@
---- a/litellm/proxy/_experimental/mcp_server/subscriptions.py
-+++ b/litellm/proxy/_experimental/mcp_server/subscriptions.py
-@@ -518,6 +518,28 @@
+--- a/litellm/proxy/mcp_server/subscriptions.py
++++ b/litellm/proxy/mcp_server/subscriptions.py
+@@ -524,6 +524,28 @@
              raise MCPError(code=-32602, message="Resource subscriptions require exactly one allowed server")
          bus: Final = _ListenerBus()
          handler: Final = ListenHandler(bus, max_subscriptions=1, max_buffered_events=128)
@@ -29,7 +29,7 @@
 
          async def check() -> OperationContext:
              fresh: Final = await authorize()
-@@ -534,6 +556,7 @@
+@@ -540,6 +562,7 @@
              legacy: Final = LegacyNotifications()
 
              async def connected(session: ClientSession) -> None:
@@ -37,7 +37,7 @@
                  requested: Final = params.notifications
                  if ctx.protocol_version != "2026-07-28" and not any(
                      _supported_notifications(requested, session.server_capabilities or ServerCapabilities())
-@@ -542,12 +565,11 @@
+@@ -548,12 +571,11 @@
                  ):
                      task_status.started(SubscriptionFilter())
                      return
@@ -55,7 +55,7 @@
                  stream: Final = (
                      listen(
                          session,
-@@ -563,16 +585,13 @@
+@@ -569,16 +591,13 @@
                      events: Final = tuple(
                          event for event in requested_events if event_matches(subscription.honored, frozenset(), event)
                      )
@@ -74,7 +74,7 @@
                      async for event in subscription:
                          fresh = await check()
                          manager = operations.global_mcp_server_manager
-@@ -596,9 +615,15 @@
+@@ -602,9 +621,15 @@
                  self._upstream_slots.release()
 
          async with _listener_admission(targets), anyio.create_task_group() as group:
@@ -93,7 +93,7 @@
              notifications: Final = SubscriptionFilter(
                  tools_list_changed=any(item.tools_list_changed for item in honored) or None,
                  prompts_list_changed=any(item.prompts_list_changed for item in honored) or None,
-@@ -608,6 +633,19 @@
+@@ -614,6 +639,19 @@
                  )
                  or None,
              )

@@ -10,8 +10,8 @@ from unittest.mock import patch
 os.environ['LITELLM_LOCAL_MODEL_COST_MAP'] = 'True'
 
 import anyio
-from litellm.proxy._experimental.mcp_server import subscriptions
-from litellm.proxy._experimental.mcp_server.contracts import OperationContext
+from litellm.proxy.mcp_server import subscriptions
+from litellm.proxy.mcp_server.contracts import OperationContext
 from litellm.proxy._types import UserAPIKeyAuth
 from litellm.types.mcp_server.mcp_server_manager import MCPServer
 from mcp.server.context import ServerRequestContext
