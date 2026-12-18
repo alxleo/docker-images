@@ -11,10 +11,10 @@ import pypdf
 from litellm.cost_calculator import response_cost_calculator
 from litellm.litellm_core_utils.core_helpers import process_response_headers
 from litellm.llms.openai.chat.gpt_transformation import _models_url
-from litellm.utils import add_path_to_api_base
 from litellm.proxy.auth.model_checks import get_known_models_from_wildcard
 from litellm.types.llms.openai import ResponsesAPIResponse
 from litellm.types.router import LiteLLM_Params
+from litellm.utils import add_path_to_api_base
 from opentelemetry.sdk.trace import TracerProvider
 
 import litellm
