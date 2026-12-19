@@ -34,6 +34,7 @@ def test_opencode_initializes_acp_unprivileged(image_ref):
     }
     # ACP closes on EOF. Keep the client connected until the server replies.
     with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as client:
+        assert client.stdin is not None and client.stdout is not None
         print(json.dumps(request), file=client.stdin, flush=True)
         reply = next(message for message in map(json.loads, client.stdout) if message.get("id") == request["id"])
         assert reply["result"]["protocolVersion"] == 1
