@@ -1,4 +1,4 @@
-ARG OPEN_TERMINAL_IMAGE=ghcr.io/open-webui/open-terminal:0.17.20-openshift@sha256:3e6e9746d861a79a4f2a1d8554c807c9adc93947624988b28901586bd19c9928
+ARG OPEN_TERMINAL_IMAGE=ghcr.io/open-webui/open-terminal:0.19.4-openshift@sha256:0e8e68594b17022b8ad6a785ee8974496ce66bcdef83d851a656e5fc86b7f7ba
 FROM ${OPEN_TERMINAL_IMAGE} AS release
 ARG TARGETARCH
 RUN set -eu; \
