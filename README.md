@@ -8,7 +8,6 @@ Auto-discovered from `*/Dockerfile`. Per-image config in optional `.ci.json` fil
 
 | Image | Why | Remove when |
 |-------|-----|-------------|
-| `bookorbit-mcp` | Native BookOrbit HTTP server for amd64 and arm64, with read-only mode enabled by default | [Upstream](https://github.com/joshstrange/bookorbit-mcp) publishes a public image for both architectures |
 | `mcp-auth-proxy` | OAuth proxy on Alpine runtime (homelab compose needs /bin/sh for secret-loading entrypoint) | Upstream ships an image with /bin/sh and `*_FILE` env-var support |
 | `gitea-ci-runner` | Pinned Python, Node, lint, Kubernetes, and automation CLIs for Gitea Actions | When the homelab workflows no longer need a shared job image |
 | `arc-runner` | GitHub Actions runner pool image for GARM, inheriting gitea-ci-runner | When GitHub-hosted runners cover the homelab's runner pool |
@@ -27,6 +26,7 @@ images receive no new builds or security updates.
 
 | Image | Replacement |
 |-------|-------------|
+| `bookorbit-mcp` | The upstream Docker Hub image supports amd64 and arm64 from v0.6.3. Set `BOOKORBIT_READ_ONLY=true` to retain read-only mode. |
 | `caddy-cloudflare` | The routing tests use stock Caddy. Deployments that use plugins need their own module build. |
 | `docs-hub` | Service retired. |
 | `homelab-observer` | Observer workload retired. |
