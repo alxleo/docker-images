@@ -1,4 +1,4 @@
-FROM ghcr.io/manyfold3d/manyfold-solo:0.154.1@sha256:f1b7784fb63aec500fca61081d3f970948fc652ad16ecdc5d57cd3c0c925127f
+FROM ghcr.io/manyfold3d/manyfold-solo:0.156.0@sha256:0d655e0b73fb830daf1f0a6491cdd59021ae6416972b4a1094c6661edc960a28
 LABEL org.opencontainers.image.source=https://github.com/alxleo/docker-images
 
 USER 0:0
