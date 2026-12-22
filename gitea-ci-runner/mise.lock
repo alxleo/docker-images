@@ -114,23 +114,6 @@ url = "https://github.com/twpayne/chezmoi/releases/download/v2.75.0/chezmoi_2.75
 url_api = "https://api.github.com/repos/twpayne/chezmoi/releases/assets/852919254"
 provenance = "cosign"
 
-[[tools.cilium-hubble]]
-version = "v1.20.5"
-backend = "aqua:cilium/hubble"
-specifiers = ["v1.20.5"]
-
-[tools.cilium-hubble."platforms.linux-arm64"]
-checksum = "sha256:6fbc624ae32749d2e9f7021ffbc2c1ea3fb08c308c26f64e901e044285c03bf4"
-checksum_source = "mise-versions"
-url = "https://github.com/cilium/hubble/releases/download/v1.20.5/hubble-linux-arm64.tar.gz"
-url_api = "https://api.github.com/repos/cilium/hubble/releases/assets/846009814"
-
-[tools.cilium-hubble."platforms.linux-x64"]
-checksum = "sha256:d69b44afe87cb66d10c6e45b03c0c8e2996d78f1c41b7b968d7d96c03ea4b12f"
-checksum_source = "mise-versions"
-url = "https://github.com/cilium/hubble/releases/download/v1.20.5/hubble-linux-amd64.tar.gz"
-url_api = "https://api.github.com/repos/cilium/hubble/releases/assets/846009817"
-
 [[tools.cloudflared]]
 version = "2026.12.0"
 backend = "aqua:cloudflare/cloudflared"
@@ -197,23 +180,6 @@ provenance = "github-attestations"
 checksum = "sha256:ea30b3d25ff70632f54f57d53970c8e782d50ae5448f3328897feea1fc280460"
 url = "https://github.com/d2lang/d2/releases/download/v0.11.0/d2-v0.11.0-linux-amd64.tar.gz"
 url_api = "https://api.github.com/repos/d2lang/d2/releases/assets/856213097"
-provenance = "github-attestations"
-
-[[tools.flux-operator-mcp]]
-version = "0.65.0"
-backend = "aqua:controlplaneio-fluxcd/flux-operator/flux-operator-mcp"
-specifiers = ["0.65.0"]
-
-[tools.flux-operator-mcp."platforms.linux-arm64"]
-checksum = "sha256:64a54a506f552fa60d1d54b68512915cb1c93b4c28114488707dbdeac08840c4"
-url = "https://github.com/controlplaneio-fluxcd/flux-operator/releases/download/v0.65.0/flux-operator-mcp_0.65.0_linux_arm64.tar.gz"
-url_api = "https://api.github.com/repos/controlplaneio-fluxcd/flux-operator/releases/assets/860863179"
-provenance = "github-attestations"
-
-[tools.flux-operator-mcp."platforms.linux-x64"]
-checksum = "sha256:ca8162e3481f00c7245cd9b50e82c251e08bcca7af1f99de249237b126861ce0"
-url = "https://github.com/controlplaneio-fluxcd/flux-operator/releases/download/v0.65.0/flux-operator-mcp_0.65.0_linux_amd64.tar.gz"
-url_api = "https://api.github.com/repos/controlplaneio-fluxcd/flux-operator/releases/assets/860863176"
 provenance = "github-attestations"
 
 [[tools.flux2]]
@@ -423,23 +389,6 @@ url = "https://dl.k8s.io/v1.37.4/bin/linux/arm64/kubectl"
 checksum = "sha256:dbb78632a3ce9f64c5dbe98bf4200d3063ef67f806745cdf95caf0e1497f4ca8"
 url = "https://dl.k8s.io/v1.37.4/bin/linux/amd64/kubectl"
 
-[[tools.kyverno]]
-version = "1.20.0"
-backend = "aqua:kyverno/kyverno"
-specifiers = ["1.20.0"]
-
-[tools.kyverno."platforms.linux-arm64"]
-checksum = "sha256:7d002205369f8ebb8a5570efb6a1bfc4fa02e67ca74d6d8cf2f27783e0e54759"
-url = "https://github.com/kyverno/kyverno/releases/download/v1.20.0/kyverno-cli_v1.20.0_linux_arm64.tar.gz"
-url_api = "https://api.github.com/repos/kyverno/kyverno/releases/assets/736104692"
-provenance = "cosign"
-
-[tools.kyverno."platforms.linux-x64"]
-checksum = "sha256:06b8f3ca7b5626473be8fb4d343ad54ab84e317142766f72420e7d44b80942e2"
-url = "https://github.com/kyverno/kyverno/releases/download/v1.20.0/kyverno-cli_v1.20.0_linux_x86_64.tar.gz"
-url_api = "https://api.github.com/repos/kyverno/kyverno/releases/assets/736105729"
-provenance = "cosign"
-
 [[tools.lychee]]
 version = "0.24.2"
 backend = "aqua:lycheeverse/lychee"
@@ -489,12 +438,6 @@ aube = { path = ".mise/locks/npm-axe-core-cli/4.14.1", digest = "sha256:f4ae8347
 backend = "npm:@axe-core/cli"
 specifiers = ["4.14.1"]
 
-[[tools."npm:@mcpjam/cli"]]
-version = "6.5.0"
-aube = { path = ".mise/locks/npm-mcpjam-cli/6.5.0", digest = "sha256:93c8b2e5dde3f55a75a718e69c762ac596a0b299ff9910f4113c98b5f1105c53" }
-backend = "npm:@mcpjam/cli"
-specifiers = ["6.5.0"]
-
 [[tools."npm:actions-up"]]
 version = "2.1.0"
 aube = { path = ".mise/locks/npm-actions-up/2.1.0", digest = "sha256:f2e2cb730cf3bd3a9dd7805f0a2716759c029a6e0681df15f1cc8a8aeecbb708" }
@@ -518,36 +461,6 @@ version = "16.0.0"
 aube = { path = ".mise/locks/npm-json-schema-to-typescript/16.0.0", digest = "sha256:19eb3de01774fbb2db203e06efffeb1b2f3dfb193534cbc1ff4d62323d26c2be" }
 backend = "npm:json-schema-to-typescript"
 specifiers = ["16.0.0"]
-
-[[tools.openbao]]
-version = "v2.7.3"
-backend = "aqua:openbao/openbao/bao"
-specifiers = ["v2.7.3"]
-
-[tools.openbao."platforms.linux-arm64"]
-checksum = "sha256:b505b07af4206fdf0e81b747fcb7e9e63f2c2b05e26ead973cce62d0ed07d0e0"
-url = "https://github.com/openbao/openbao/releases/download/v2.7.3/openbao_2.7.3_linux_arm64.tar.gz"
-url_api = "https://api.github.com/repos/openbao/openbao/releases/assets/768932835"
-provenance = "cosign"
-
-[tools.openbao."platforms.linux-x64"]
-checksum = "sha256:131df9a21cf3dd2dff47107110b369c9974cbdaa482bcbc723b81b3403c68ecd"
-url = "https://github.com/openbao/openbao/releases/download/v2.7.3/openbao_2.7.3_linux_amd64.tar.gz"
-url_api = "https://api.github.com/repos/openbao/openbao/releases/assets/768932611"
-provenance = "cosign"
-
-[[tools.openobserve-cli]]
-version = "0.18.0"
-backend = "http:openobserve-cli"
-specifiers = ["0.18.0"]
-
-[tools.openobserve-cli."platforms.linux-arm64"]
-checksum = "sha256:78a50e50beb94cec7638bddda2b4987303cd2186a5bddf350d88bfe11b01c7cf"
-url = "https://github.com/AngelMsger/openobserve-cli/releases/download/v0.18.0/openobserve-cli-linux-arm64"
-
-[tools.openobserve-cli."platforms.linux-x64"]
-checksum = "sha256:8937e3662c563fa9f7454e5859b636633d2defa7fa7cffc894fc11e173bfe1a1"
-url = "https://github.com/AngelMsger/openobserve-cli/releases/download/v0.18.0/openobserve-cli-linux-amd64"
 
 [[tools.opentofu]]
 version = "1.13.1"
