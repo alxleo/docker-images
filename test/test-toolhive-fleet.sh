@@ -249,7 +249,7 @@ python3 "${ROOT}/scripts/mcp-contract.py" \
 "$THV_BIN" rm "$WORKLOAD"
 WORKLOAD="${WORKLOAD}-jina"
 PORT="${TOOLHIVE_JINA_TEST_PORT:-19192}"
-export TOOLHIVE_SECRET_JINA_AUTHORIZATION="Bearer test-not-a-real-key"
+export TOOLHIVE_SECRET_JINA_API_KEY="test-not-a-real-key"
 python3 "${ROOT}/scripts/toolhive-fleet.py" \
     --fleet "$FLEET" exec \
     --server mcp-jina \
@@ -264,10 +264,10 @@ python3 "${ROOT}/scripts/mcp-contract.py" \
     --url "http://127.0.0.1:${PORT}/mcp" \
     --quiet --format json --no-telemetry |
     "$JQ_BIN" -e '.status == "ready"' >/dev/null
-if rg -F "test-not-a-real-key" "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$XDG_STATE_HOME" 2>/dev/null; then
-    echo "ERROR: ToolHive persisted or logged a remote header secret value" >&2
+if grep -rF "test-not-a-real-key" "$TEMP_DIR"; then
+    echo "ERROR: ToolHive persisted or logged the remote bearer token" >&2
     exit 1
 fi
-unset TOOLHIVE_SECRET_JINA_AUTHORIZATION
+unset TOOLHIVE_SECRET_JINA_API_KEY
 
 echo "PASS: ToolHive ${TOOLHIVE_VERSION} Node 26/Python 3.14/direct-remote contracts, MCPJam probes, and filtering"
