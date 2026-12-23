@@ -113,6 +113,16 @@ wait_for_workload() {
     return 1
 }
 
+# Older stdio servers never answer the 2026 discovery request that MCPJam 7
+# sends by default, so the probe names the protocol version.
+probe_workload() {
+    "$NPX_BIN" --yes "@mcpjam/cli@${MCPJAM_VERSION}" server probe \
+        --url "http://127.0.0.1:${PORT}/mcp" \
+        --protocol-version 2025-11-25 \
+        --quiet --format json --no-telemetry |
+        "$JQ_BIN" -e '.status == "ready"' >/dev/null
+}
+
 run_hackernews() {
     local args=(
         --fleet "$FLEET" exec
@@ -158,10 +168,7 @@ if [[ -n "${TOOLHIVE_REDDIT_IMAGE:-}" ]]; then
     python3 "${ROOT}/scripts/mcp-contract.py" \
         --url "http://127.0.0.1:${PORT}/mcp" \
         --verify "${ROOT}/mcp-contracts/mcp-reddit.json"
-    "$NPX_BIN" --yes "@mcpjam/cli@${MCPJAM_VERSION}" server probe \
-        --url "http://127.0.0.1:${PORT}/mcp" \
-        --quiet --format json --no-telemetry |
-        "$JQ_BIN" -e '.status == "ready"' >/dev/null
+    probe_workload
     echo "PASS: exact Reddit image through ToolHive ${TOOLHIVE_VERSION} and MCPJam ${MCPJAM_VERSION}"
     exit 0
 fi
@@ -170,10 +177,7 @@ run_hackernews
 python3 "${ROOT}/scripts/mcp-contract.py" \
     --url "http://127.0.0.1:${PORT}/mcp" \
     --verify "${ROOT}/mcp-contracts/mcp-hackernews.json"
-"$NPX_BIN" --yes "@mcpjam/cli@${MCPJAM_VERSION}" server probe \
-    --url "http://127.0.0.1:${PORT}/mcp" \
-    --quiet --format json --no-telemetry |
-    "$JQ_BIN" -e '.status == "ready"' >/dev/null
+probe_workload
 
 python3 "${ROOT}/scripts/mcp-contract.py" \
     --url "http://127.0.0.1:${PORT}/mcp" \
@@ -213,10 +217,7 @@ wait_for_workload
 python3 "${ROOT}/scripts/mcp-contract.py" \
     --url "http://127.0.0.1:${PORT}/mcp" \
     --verify "${ROOT}/mcp-contracts/mcp-sequential-thinking.json"
-"$NPX_BIN" --yes "@mcpjam/cli@${MCPJAM_VERSION}" server probe \
-    --url "http://127.0.0.1:${PORT}/mcp" \
-    --quiet --format json --no-telemetry |
-    "$JQ_BIN" -e '.status == "ready"' >/dev/null
+probe_workload
 python3 "${ROOT}/scripts/mcp-contract.py" \
     --url "http://127.0.0.1:${PORT}/mcp" \
     --call sequentialthinking \
@@ -241,10 +242,7 @@ wait_for_workload
 python3 "${ROOT}/scripts/mcp-contract.py" \
     --url "http://127.0.0.1:${PORT}/mcp" \
     --verify "${ROOT}/mcp-contracts/mcp-arxiv.json"
-"$NPX_BIN" --yes "@mcpjam/cli@${MCPJAM_VERSION}" server probe \
-    --url "http://127.0.0.1:${PORT}/mcp" \
-    --quiet --format json --no-telemetry |
-    "$JQ_BIN" -e '.status == "ready"' >/dev/null
+probe_workload
 
 "$THV_BIN" rm "$WORKLOAD"
 WORKLOAD="${WORKLOAD}-jina"
@@ -260,10 +258,7 @@ wait_for_workload
 python3 "${ROOT}/scripts/mcp-contract.py" \
     --url "http://127.0.0.1:${PORT}/mcp" \
     --verify "${ROOT}/mcp-contracts/mcp-jina.json"
-"$NPX_BIN" --yes "@mcpjam/cli@${MCPJAM_VERSION}" server probe \
-    --url "http://127.0.0.1:${PORT}/mcp" \
-    --quiet --format json --no-telemetry |
-    "$JQ_BIN" -e '.status == "ready"' >/dev/null
+probe_workload
 if grep -rF "test-not-a-real-key" "$TEMP_DIR"; then
     echo "ERROR: ToolHive persisted or logged the remote bearer token" >&2
     exit 1
