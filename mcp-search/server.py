@@ -1,4 +1,4 @@
-"""One read-only search tool over the official free hosted MCPs."""
+"""One read-only search tool over the official free search services."""
 
 from __future__ import annotations
 
@@ -24,7 +24,7 @@ from mcp.server.mcpserver import MCPServer
 from mcp.server.transport_security import TransportSecuritySettings
 from mcp.shared.auth import OAuthClientInformationFull, OAuthClientMetadata, OAuthToken
 from mcp.shared.exceptions import MCPError
-from mcp.types import CallToolResult
+from mcp.types import CallToolResult, TextContent
 from pydantic import AnyUrl, BaseModel, ConfigDict, Field, SecretStr, model_validator
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
@@ -32,9 +32,12 @@ from starlette.responses import PlainTextResponse
 
 from mcp import ClientSession
 
-Provider = Literal["parallel", "exa", "tavily", "firecrawl"]
-ORDER: tuple[Provider, ...] = ("parallel", "exa", "tavily", "firecrawl")
+Provider = Literal["keenable", "parallel", "exa", "tavily", "brave", "firecrawl"]
+ORDER: tuple[Provider, ...] = ("keenable", "parallel", "exa", "tavily", "brave", "firecrawl")
+# Brave hosts no MCP and has no anonymous tier.
+BRAVE_URL = "https://api.search.brave.com/res/v1/web/search"
 ENDPOINTS = {
+    "keenable": ("https://api.keenable.ai/mcp", "search_web_pages"),
     "parallel": ("https://mcp.parallel.ai/mcp?tools=web_search", "web_search"),
     "exa": ("https://mcp.exa.ai/mcp?tools=web_search_exa", "web_search_exa"),
     "tavily": ("https://mcp.tavily.com/mcp/", "tavily_search"),
@@ -81,7 +84,7 @@ class Account(BaseModel):
 
     model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
     name: str = Field(pattern=r"^[a-z0-9][a-z0-9_-]{0,47}$")
-    provider: Literal["exa", "tavily", "firecrawl"]
+    provider: Provider
     api_key: SecretStr | None = None
     oauth: OAuthSeed | None = Field(default=None, repr=False)
     billing_mode: Literal["free"]
@@ -95,6 +98,8 @@ class Account(BaseModel):
         if self.oauth is not None:
             from urllib.parse import urlsplit
 
+            if self.provider not in LOGIN_ENDPOINTS:
+                raise ValueError(f"{self.provider} accounts need an API key")
             expected = urlsplit(LOGIN_ENDPOINTS[self.provider])
             actual = urlsplit(self.oauth.serverUrl)
             if (actual.scheme, actual.netloc, actual.path) != (expected.scheme, expected.netloc, expected.path):
@@ -150,12 +155,16 @@ def make_slots(accounts: list[Account]) -> list[Slot]:
         for provider in ORDER
         for slot in [
             *(Slot(provider, a.name, a) for a in accounts if a.provider == provider),
-            Slot(provider, "anonymous"),
+            *([Slot(provider, "anonymous")] if provider in ENDPOINTS else []),
         ]
     ]
 
 
 def arguments_for(provider: Provider, query: str, objective: str, max_results: int) -> dict[str, object]:
+    if provider == "keenable":
+        return {"query": query, "objective": objective, "max_results": max_results}
+    if provider == "brave":
+        return {"q": query, "count": max_results}
     if provider == "parallel":
         return {"objective": objective, "search_queries": [query]}
     if provider == "exa":
@@ -236,8 +245,10 @@ def credential_headers(slot: Slot) -> dict[str, str]:
     if slot.credential.api_key is None:
         return {}
     key = slot.credential.api_key.get_secret_value()
-    if slot.provider == "exa":
+    if slot.provider in ("exa", "keenable"):
         return {"x-api-key": key}
+    if slot.provider == "brave":
+        return {"X-Subscription-Token": key}
     if slot.provider == "firecrawl":
         return {"x-firecrawl-api-key": key}
     return {"Authorization": f"Bearer {key}"}
@@ -305,7 +316,24 @@ async def preserve_quota_status(response: httpx2.Response) -> None:
         response.raise_for_status()
 
 
+async def call_brave(slot: Slot, arguments: dict[str, object]) -> CallToolResult:
+    async with httpx2.AsyncClient(headers=credential_headers(slot), timeout=20) as http:
+        response = await http.get(BRAVE_URL, params={name: str(value) for name, value in arguments.items()})
+    # Brave answers a rejected key with 422, the status it also uses for a bad query.
+    if response.status_code == 422 and "SUBSCRIPTION_TOKEN_INVALID" in response.text:
+        raise AccountReconnectRequired("The shared Brave account needs a new API key")
+    response.raise_for_status()
+    found = response.json().get("web", {}).get("results", [])
+    results = [{name: hit.get(name) for name in ("title", "url", "description", "age")} for hit in found]
+    return CallToolResult(
+        content=[TextContent(type="text", text=json.dumps(results, ensure_ascii=False))],
+        structured_content={"results": results},
+    )
+
+
 async def call_provider(slot: Slot, arguments: dict[str, object]) -> CallToolResult:
+    if slot.provider == "brave":
+        return await call_brave(slot, arguments)
     url, tool = ENDPOINTS[slot.provider]
     auth = None
     if slot.credential and slot.credential.oauth:
@@ -346,6 +374,17 @@ async def call_provider(slot: Slot, arguments: dict[str, object]) -> CallToolRes
 class SearchPool:
     def __init__(self, accounts: list[Account]) -> None:
         self.slots = make_slots(accounts)
+        self.turn = 0
+
+    def rotation(self, preferred_provider: Provider | None) -> list[Slot]:
+        """Every slot, starting with the preferred provider or the one whose turn it is."""
+        providers = list(dict.fromkeys(slot.provider for slot in self.slots))
+        if preferred_provider in providers:
+            start = providers.index(preferred_provider)
+        else:
+            start = self.turn % len(providers)
+            self.turn += 1
+        return sorted(self.slots, key=lambda slot: (providers.index(slot.provider) - start) % len(providers))
 
     def reload(self, accounts: list[Account]) -> None:
         def identity(slot: Slot) -> str:
@@ -359,13 +398,8 @@ class SearchPool:
         self, query: str, objective: str, max_results: int, preferred_provider: Provider | None = None
     ) -> dict[str, object]:
         attempts = []
-        slots = (
-            sorted(self.slots, key=lambda slot: slot.provider != preferred_provider)
-            if preferred_provider
-            else self.slots
-        )
         async with asyncio.timeout(100):
-            for slot in slots:
+            for slot in self.rotation(preferred_provider):
                 async with slot.lock:
                     if slot.until > time.monotonic():
                         attempts.append({"provider": slot.provider, "account": slot.name, "status": "cooldown"})
@@ -442,7 +476,7 @@ async def search(
 ) -> dict[str, object]:
     """Search the public web using free access, switching provider/account when quota is exhausted.
 
-    Returns the provider and its original results. Optionally prefer a provider before trying the normal pool order.
+    Returns the provider and its original results. Providers take turns; optionally name one to try first.
     """
     global pool
     if not query.strip() or len(query) > 2000 or len(objective) > 5000 or not 1 <= max_results <= 10:
