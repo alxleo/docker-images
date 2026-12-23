@@ -5,11 +5,6 @@ COPY build-requirements.txt /tmp/build-requirements.txt
 RUN pip install --no-cache-dir --requirement /tmp/build-requirements.txt
 COPY pyproject.toml uv.lock ./
 RUN uv sync --frozen --no-dev --no-install-project
-# Retire when the SDK refreshes restored/401-rejected tokens using discovered AS metadata.
-COPY oauth-refresh.patch /tmp/oauth-refresh.patch
-RUN apk add --no-cache patch \
-    && patch --batch --fuzz=0 --directory=/app/.venv/lib/python3.15/site-packages --strip=1 < /tmp/oauth-refresh.patch \
-    && rm /tmp/oauth-refresh.patch
 
 FROM ghcr.io/alxleo/base-images/python:3.15-alpine
 LABEL org.opencontainers.image.source=https://github.com/alxleo/docker-images

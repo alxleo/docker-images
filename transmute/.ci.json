@@ -1,5 +1,5 @@
 {
-  "tag": "v2.1.1",
+  "tag": "v2.5.0",
   "watch_paths": [
     "test/test-transmute-image.py"
   ]

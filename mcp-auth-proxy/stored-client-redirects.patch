@@ -1,0 +1,66 @@
+diff --git a/pkg/idp/idp.go b/pkg/idp/idp.go
+index 8bf96d3..f7a88e1 100644
+--- a/pkg/idp/idp.go
++++ b/pkg/idp/idp.go
+@@ -228,6 +228,14 @@ func (a *IDPRouter) handleAuth(c *gin.Context) {
+ 	}
+ 
+ 	ar, err := a.provider.NewAuthorizeRequest(ctx, c.Request)
++	// Clients stored before redirect URIs were validated at registration must
++	// not receive codes, or errors, at an address that check would refuse.
++	if ar != nil && ar.GetRedirectURI() != nil {
++		if uriErr := validateRedirectURI(ar.GetRedirectURI().String()); uriErr != nil {
++			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid_request", "error_description": uriErr.Error()})
++			return
++		}
++	}
+ 	if err != nil {
+ 		a.provider.WriteAuthorizeError(ctx, c.Writer, ar, err)
+ 		return
+diff --git a/pkg/idp/stored_client_redirect_test.go b/pkg/idp/stored_client_redirect_test.go
+new file mode 100644
+index 0000000..88eb57f
+--- /dev/null
++++ b/pkg/idp/stored_client_redirect_test.go
+@@ -0,0 +1,41 @@
++package idp
++
++import (
++	"context"
++	"net/http"
++	"net/url"
++	"testing"
++
++	"github.com/ory/fosite"
++	"github.com/stretchr/testify/require"
++)
++
++func TestStoredClientRedirectsAreValidatedAtAuthorization(t *testing.T) {
++	server, repo, _ := setupTestServer(t)
++	httpClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
++	for _, tc := range []struct {
++		uri     string
++		allowed bool
++	}{
++		{"https://client.example/callback", true},
++		{"http://localhost:8080/callback", true},
++		{"http://client.example/callback", false},
++		{"custom-scheme://client.example/callback", false},
++	} {
++		client := &fosite.DefaultClient{ID: tc.uri, RedirectURIs: []string{tc.uri}, GrantTypes: []string{"authorization_code"}, ResponseTypes: []string{"code"}, Scopes: []string{"test"}, Public: true}
++		require.NoError(t, repo.RegisterClient(context.Background(), client))
++		// An invalid scope takes the path that redirects an error to the client.
++		for _, scope := range []string{"test", "unknown"} {
++			query := url.Values{"client_id": {client.ID}, "redirect_uri": {tc.uri}, "response_type": {"code"}, "scope": {scope}, "state": {"test-state"}}
++			response, err := httpClient.Get(server.URL + AuthorizationEndpoint + "?" + query.Encode())
++			require.NoError(t, err)
++			response.Body.Close()
++			if tc.allowed {
++				require.NotEmpty(t, response.Header.Get("Location"), "%s scope=%s", tc.uri, scope)
++			} else {
++				require.Equal(t, http.StatusBadRequest, response.StatusCode, "%s scope=%s", tc.uri, scope)
++				require.Empty(t, response.Header.Get("Location"), "%s scope=%s", tc.uri, scope)
++			}
++		}
++	}
++}

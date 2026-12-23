@@ -14,64 +14,57 @@ npm.package_manager = "aube"
 # Two Python and Node lines: the repository's (3.13, 24) and the newest
 # supported ones (3.14, 26), exposed as python3.13/python3.14 and node24/node26.
 python = ["3.13.18", "3.14.10"]
-node = ["24.22.2", "26.13.0"]
+node = ["24.22.2", "26.15.1"]
 # The Dockerfile replaces mise's bun with the digest-pinned upstream binary and
 # fails the build if its version differs from this pin.
-bun = "1.4.4"
-uv = "0.13.15"
-just = "1.59.0"
+bun = "1.5.0"
+uv = "0.14.0"
+just = "1.60.0"
 bats = "1.14.0"
 chezmoi = "2.75.0"
 
 pre-commit = "4.7.0"
-ruff = "0.17.7"
-semgrep = { version = "1.189.0", python = "3.13" }
+ruff = "0.17.8"
+semgrep = { version = "1.190.0", python = "3.13" }
 shellcheck = "0.12.0"
 shfmt = "3.15.0"
 yamllint = { version = "1.38.0", python = "3.13" }
 gitleaks = "8.30.1"
 actionlint = "1.7.12"
 zizmor = "1.33.1"
-hadolint = "2.16.1"
+hadolint = "2.17.0"
 trivy = "0.77.0"
 conftest = "0.71.0"
-cue = "0.18.0"
-d2 = "v0.11.0"
+cue = "0.18.1"
+d2 = "v0.12.0"
 jq = "1.8.2"
-yq = "4.54.3"
+yq = "4.55.1"
 lychee = "0.24.2"
 "pipx:ansible-core" = { version = "2.22.1", python = "3.13" }
 "npm:actions-up" = "2.1.0"
 "npm:json-schema-to-typescript" = "16.0.0"
 "npm:dependency-cruiser" = "18.9.1"
 "npm:@axe-core/cli" = "4.14.1"
-"npm:jscpd" = "5.4.3"
+"npm:jscpd" = "5.4.4"
 
-opentofu = "1.13.1"
+opentofu = "1.13.10"
 helm = "4.3.3"
-kubectl = "1.37.4"
+# Keep the default client first. Projects that check the server's exact patch select the second client.
+kubectl = ["1.38.0", "1.37.4"]
 flux2 = "2.10.2"
 talosctl = "1.14.8"
-cilium-hubble = "v1.20.5"
-"npm:@mcpjam/cli" = { version = "6.5.0", depends = ["node"] }
 terraform-docs = "0.25.1"
 tflint = "0.66.0"
 sops = "3.13.3"
 age = "1.4.0"
-openbao = "v2.7.3"
 caddy = "2.11.9"
-cloudflared = "2026.12.0"
+cloudflared = "2026.12.2"
 restic = "0.20.0"
-gh = "2.107.0"
-kyverno = "1.20.0"
+gh = "2.108.0"
 kube-linter = "0.8.3"
 pluto = "5.24.7"
 "github:home-operations/flate" = "v0.8.2"
 "github:fluxcd/flux-schema" = "v0.18.1"
-flux-operator-mcp = "0.65.0"
-
-[tool_alias]
-openobserve-cli = "http:openobserve-cli"
 
 [tools."github:kubernetes-sigs/kwok"]
 version = "0.8.0"
@@ -81,12 +74,3 @@ bin = "kwokctl"
 macos-arm64 = { asset_pattern = "kwokctl-darwin-arm64" }
 linux-x64 = { asset_pattern = "kwokctl-linux-amd64" }
 linux-arm64 = { asset_pattern = "kwokctl-linux-arm64" }
-
-[tools.openobserve-cli]
-version = "0.18.0"
-bin = "openobserve-cli"
-
-[tools.openobserve-cli.platforms]
-macos-arm64 = { url = "https://github.com/AngelMsger/openobserve-cli/releases/download/v0.18.0/openobserve-cli-darwin-arm64", checksum = "sha256:10baff2c22594dbc2927bc4bbbf9b4571824a3ea66694a3cf156d0cccbe0940d" }
-linux-x64 = { url = "https://github.com/AngelMsger/openobserve-cli/releases/download/v0.18.0/openobserve-cli-linux-amd64", checksum = "sha256:8937e3662c563fa9f7454e5859b636633d2defa7fa7cffc894fc11e173bfe1a1" }
-linux-arm64 = { url = "https://github.com/AngelMsger/openobserve-cli/releases/download/v0.18.0/openobserve-cli-linux-arm64", checksum = "sha256:78a50e50beb94cec7638bddda2b4987303cd2186a5bddf350d88bfe11b01c7cf" }

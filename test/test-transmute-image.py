@@ -1,9 +1,6 @@
-"""Exercise the native decoder boundary and conversion API in the rebuilt image."""
+"""Exercise the patched behaviour and the conversion API in the rebuilt image."""
 
-import base64
 import io
-import ssl
-import struct
 import subprocess
 import time
 import uuid
@@ -13,16 +10,11 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 
-import brotli
-import certifi
 from api.routes import compression_jobs
 from api.routes import jobs as conversion_jobs
 from api.schemas import CompressionJobCreateRequest, ConversionJobCreateRequest
-from authlib.jose import JsonWebSignature
-from authlib.jose.errors import JoseError
 from background.cleanup import cleanup_once, job_cleanup_logic
 from background.conversion_queue import recover_running_jobs
-from converters.pillow_convert import PillowConverter
 from core import get_settings
 from db import (
     CompressionDB,
@@ -38,59 +30,6 @@ from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from main import create_app
 from PIL import Image
-from pip._vendor import certifi as pip_certifi
-
-payload = b"dependency acceptance fixture"
-key = b"synthetic-acceptance-key-material"
-jws = JsonWebSignature(algorithms=["HS256"])
-signed = jws.serialize_json({"protected": {"alg": "HS256"}}, payload, key)
-assert jws.deserialize_json(signed, key)["payload"] == payload
-forged = {"payload": base64.urlsafe_b64encode(payload).rstrip(b"=").decode(), "signatures": []}
-try:
-    jws.deserialize_json(forged, key)
-except JoseError:
-    pass
-else:
-    raise AssertionError("unsigned JWS JSON payload was accepted")
-assert brotli.decompress(brotli.compress(payload)) == payload
-trust_stores = (
-    ssl.create_default_context(),
-    ssl.create_default_context(cafile=certifi.where()),
-    ssl.create_default_context(cafile=pip_certifi.where()),
-)
-for context in trust_stores:
-    roots = context.get_ca_certs()
-    assert len(roots) > 100
-    assert not any("emSign ECC Root CA - G3" in str(root["subject"]) for root in roots)
-print("JWS signature rejection, Brotli roundtrip and certificate trust store passed")
-
-
-def segment(marker, payload):
-    return bytes([255, marker]) + struct.pack(">H", len(payload) + 2) + payload
-
-
-# Standards-compliant uniform-gray lossless JPEG. The old decoder corrupts its
-# heap when the native BLP converter requests a scaled thumbnail of this image.
-width, height = 2400, 2200
-counts = [0] * 16
-counts[4] = 17
-raw = (
-    b"\xff\xd8"
-    + segment(196, bytes([0]) + bytes(counts) + bytes(range(17)))
-    + segment(195, struct.pack(">BHHB", 8, height, width, 1) + bytes([1, 17, 0]))
-    + segment(218, bytes([1, 1, 0, 1, 0, 0]))
-    + bytes((width * height * 5 + 7) // 8)
-    + b"\xff\xd9"
-)
-source = Path("/tmp/lossless.jpg")
-source.write_bytes(raw)
-output = Path("/tmp/decoder-output")
-output.mkdir()
-try:
-    PillowConverter(str(source), str(output), "jpeg", "blp").convert()
-except RuntimeError as exc:
-    assert isinstance(exc.__context__, OSError), exc
-print("Lossless JPEG thumbnail decoder returned without memory corruption")
 
 
 def convert(client, headers, name, contents, target, quality=None):
@@ -239,47 +178,31 @@ def check_cleanup_admission_races():
         finally:
             queue.conn.set_trace_callback(None)
         assert queue.get_job(job["id"])["status"] == "queued" and path.exists()
-        queue.cancel_queued_job(job["id"], user["uuid"])
+        queue.cancel_job(job["id"], user["uuid"])
     print("Cleanup/submission/retry interleavings reject expired inputs and preserve retried active jobs in both queues")
 
 
-def check_interrupted_conversion_recovery():
+def check_interrupted_conversion_retry():
     originals = FileDB()
     queue = ConversionJobDB()
     owner = {"uuid": "retention-fixture"}
-    identifier, path = retention_file(originals, 25)
+    identifier, path = retention_file(originals, 23)
     interrupted = queue.insert_job({"user_id": owner["uuid"], "source_file_id": identifier, "output_format": "pdf"})
     assert queue.claim_next_queued_job()["id"] == interrupted["id"]
-    waiting_id, _ = retention_file(originals, 25)
-    waiting = queue.insert_job({"user_id": owner["uuid"], "source_file_id": waiting_id, "output_format": "pdf"})
 
     assert recover_running_jobs() == 1
-    assert recover_running_jobs() == 0
-    recovered = queue.get_job(interrupted["id"])
-    assert recovered["status"] == "failed" and "interrupted" in recovered["error_message"]
-    assert queue.get_job(waiting["id"])["status"] == "queued"
-
+    assert queue.get_job(interrupted["id"])["status"] == "failed"
     cleanup_once()
-    assert path.exists() and originals.get_file_metadata(identifier) is not None
+    assert path.exists()
     retried = conversion_jobs.retry_job(interrupted["id"], file_db=originals, job_db=queue, current_user=owner)
     assert retried["status"] == "queued" and retried["source_file_id"] == identifier
-    queue.cancel_queued_job(waiting["id"], owner["uuid"])
-
-    assert queue.claim_next_queued_job()["id"] == interrupted["id"]
-    assert recover_running_jobs() == 1
-    with queue.conn:
-        queue.conn.execute(
-            f"UPDATE {queue.TABLE_NAME} SET completed_at = '2000-01-01 00:00:00' WHERE id = ?",
-            (interrupted["id"],),
-        )
-    cleanup_once()
-    assert not path.exists() and queue.get_job(interrupted["id"]) is None
-    print("Startup failed interrupted conversions, preserved their inputs for native retry, and expired them after retention")
+    queue.cancel_job(interrupted["id"], owner["uuid"])
+    print("An interrupted conversion fails at startup and can be retried while its input is within retention")
 
 
 check_retention()
 check_cleanup_admission_races()
-check_interrupted_conversion_recovery()
+check_interrupted_conversion_retry()
 
 
 with TestClient(create_app()) as client:

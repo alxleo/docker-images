@@ -14,7 +14,6 @@ import pytest
 from starlette.requests import Request
 
 pytest.importorskip("mcp", reason="mcp SDK not installed")
-pytest.importorskip("httpx", reason="httpx not installed")
 
 SERVER = Path(__file__).parent.parent / "server.py"
 
@@ -202,7 +201,7 @@ def _mock_searxng(monkeypatch, server, results, reddit_rss=None):
     def routed(url, params=None, headers=None):
         if "reddit.com" in url:
             if reddit_rss is None:
-                raise server.httpx.HTTPError("429 rate limited")
+                raise server.httpx2.HTTPError("429 rate limited")
             return _RssResp(reddit_rss)
         return _FakeResp(results)
 
@@ -253,7 +252,7 @@ def test_search_enriches_hits_and_falls_back_to_stub(server, monkeypatch):
 
 def test_search_unavailable_when_searxng_down(server, monkeypatch):
     def boom(url, params=None, headers=None):
-        raise server.httpx.HTTPError("connection refused")
+        raise server.httpx2.HTTPError("connection refused")
 
     monkeypatch.setattr(server._client, "get", boom)
     assert server.search_reddit("q") == server.SEARCH_UNAVAILABLE
@@ -269,7 +268,7 @@ def test_search_unavailable_on_non_json_body(server, monkeypatch):
 
     def routed_get(url, params=None, headers=None):
         if "reddit.com" in url:
-            raise server.httpx.HTTPError("native search unavailable")
+            raise server.httpx2.HTTPError("native search unavailable")
         return _HtmlResp()
 
     monkeypatch.setattr(server._client, "get", routed_get)
@@ -296,7 +295,7 @@ def test_search_falls_back_to_pullpush_when_searxng_down(server, monkeypatch):
     def routed_get(url, params=None, headers=None):
         if "pullpush" in url:
             return _PPResp()
-        raise server.httpx.HTTPError("searxng down")
+        raise server.httpx2.HTTPError("searxng down")
 
     monkeypatch.setattr(server._client, "get", routed_get)
     out = server.search_reddit("nas")
@@ -322,7 +321,7 @@ def test_search_falls_back_to_pullpush_when_searxng_has_no_reddit_hits(server, m
 
     def routed_get(url, params=None, headers=None):
         if "reddit.com" in url:
-            raise server.httpx.HTTPError("native search unavailable")
+            raise server.httpx2.HTTPError("native search unavailable")
         return _PPResp() if "pullpush" in url else _FakeResp([])
 
     monkeypatch.setattr(server._client, "get", routed_get)

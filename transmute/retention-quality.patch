@@ -1,12 +1,13 @@
 diff --git a/backend/api/routes/compression_jobs.py b/backend/api/routes/compression_jobs.py
-index 8b63de2..47f9491 100644
+index 292c73c..69f239f 100644
 --- a/backend/api/routes/compression_jobs.py
 +++ b/backend/api/routes/compression_jobs.py
-@@ -107,16 +107,20 @@ def create_job(
+@@ -109,17 +109,21 @@ def create_job(
              detail=f"No compressor found for {media_format}",
          )
-
+ 
 -    job = job_db.insert_job({
+-        "batch_id": request.batch_id,
 -        "user_id": current_user["uuid"],
 -        "source_file_id": source_id,
 -        "compression_level": request.compression_level,
@@ -21,6 +22,7 @@ index 8b63de2..47f9491 100644
 +        if not file_db.has_file_for_user(source_id, current_user["uuid"], job_db.conn):
 +            raise HTTPException(status_code=404, detail="Source file no longer exists")
 +        job = job_db.insert_job({
++            "batch_id": request.batch_id,
 +            "user_id": current_user["uuid"],
 +            "source_file_id": source_id,
 +            "compression_level": request.compression_level,
@@ -31,12 +33,12 @@ index 8b63de2..47f9491 100644
 +            "source_size_bytes": source.get("size_bytes"),
 +        })
      return _serialize_job(job)
-
-
-@@ -213,8 +217,12 @@ def retry_job(
+ 
+ 
+@@ -214,8 +218,12 @@ def retry_job(
              detail="Source file no longer exists; re-upload before retrying",
          )
-
+ 
 -    if not job_db.retry_terminal_job(job_id, current_user["uuid"]):
 -        raise HTTPException(status_code=409, detail="Job is no longer retryable")
 +    with job_db.conn:
@@ -47,16 +49,17 @@ index 8b63de2..47f9491 100644
 +            raise HTTPException(status_code=409, detail="Job is no longer retryable")
      updated = job_db.get_job(job_id, user_id=current_user["uuid"])
      return _serialize_job(updated)
-
+ 
 diff --git a/backend/api/routes/jobs.py b/backend/api/routes/jobs.py
-index ded0c6f..8a398c1 100644
+index 3440bd2..3dfb408 100644
 --- a/backend/api/routes/jobs.py
 +++ b/backend/api/routes/jobs.py
-@@ -109,17 +109,21 @@ def create_job(
+@@ -118,18 +118,22 @@ def create_job(
              detail=f"No converter found for {input_format} to {output_format}",
          )
-
+ 
 -    job = job_db.insert_job({
+-        "batch_id": request.batch_id,
 -        "user_id": current_user["uuid"],
 -        "source_file_id": source_id,
 -        "output_format": output_format,
@@ -72,6 +75,7 @@ index ded0c6f..8a398c1 100644
 +        if not file_db.has_file_for_user(source_id, current_user["uuid"], job_db.conn):
 +            raise HTTPException(status_code=404, detail="Source file no longer exists")
 +        job = job_db.insert_job({
++            "batch_id": request.batch_id,
 +            "user_id": current_user["uuid"],
 +            "source_file_id": source_id,
 +            "output_format": output_format,
@@ -83,12 +87,12 @@ index ded0c6f..8a398c1 100644
 +            "source_size_bytes": source.get("size_bytes"),
 +        })
      return _serialize_job(job)
-
-
-@@ -216,8 +220,12 @@ def retry_job(
+ 
+ 
+@@ -224,8 +228,12 @@ def retry_job(
              detail="Source file no longer exists; re-upload before retrying",
          )
-
+ 
 -    if not job_db.retry_terminal_job(job_id, current_user["uuid"]):
 -        raise HTTPException(status_code=409, detail="Job is no longer retryable")
 +    with job_db.conn:
@@ -99,16 +103,13 @@ index ded0c6f..8a398c1 100644
 +            raise HTTPException(status_code=409, detail="Job is no longer retryable")
      updated = job_db.get_job(job_id, user_id=current_user["uuid"])
      return _serialize_job(updated)
-
+ 
 diff --git a/backend/background/cleanup.py b/backend/background/cleanup.py
-index 166493b..610b4be 100644
+index 0f1baea..838c1d8 100644
 --- a/backend/background/cleanup.py
 +++ b/backend/background/cleanup.py
-@@ -6,9 +6,10 @@ import shutil
- import os
-
+@@ -9,7 +9,7 @@ from contextlib import closing
  from pathlib import Path
-+from typing import Callable
  from db import (
      FileDB, ConversionDB, ConversionRelationsDB, SettingsDB, DefaultFormatsDB, UserDB, ApiKeyDB,
 -    ConversionJobDB, CompressionJobDB,
@@ -116,24 +117,25 @@ index 166493b..610b4be 100644
  )
  # Conversion and compression jobs share the same status vocabulary.
  from db.conversion_job_db import TERMINAL_STATUSES
-@@ -17,7 +18,7 @@ from core import delete_file_and_metadata, get_settings
-
+@@ -18,7 +18,7 @@ from core import delete_file_and_metadata, get_settings
+ 
  logger = logging.getLogger(__name__)
-
+ 
 -def file_cleanup_logic(file_db: FileDB, conversion_relations_db: ConversionRelationsDB = None) -> None:
-+def file_cleanup_logic(file_db: FileDB, delete_relation: Callable[[str], None] | None = None) -> None:
++def file_cleanup_logic(file_db: FileDB, delete_relation=None) -> None:
      """Delete files that have exceeded the configured cleanup TTL.
-
+ 
      Reads cleanup settings from the first admin user's configuration.
-@@ -33,6 +34,7 @@ def file_cleanup_logic(file_db: FileDB, conversion_relations_db: ConversionRelat
+@@ -34,6 +34,8 @@ def file_cleanup_logic(file_db: FileDB, conversion_relations_db: ConversionRelat
      if not cleanup_enabled:
          return
-
-+    job_dbs = (ConversionJobDB(), CompressionJobDB())
+ 
++    with closing(ConversionJobDB()) as conversions, closing(CompressionJobDB()) as compressions:
++        job_tables = (conversions.TABLE_NAME, compressions.TABLE_NAME)
      all_files = file_db.list_files()
-
+ 
      for file in all_files:
-@@ -40,10 +42,21 @@ def file_cleanup_logic(file_db: FileDB, conversion_relations_db: ConversionRelat
+@@ -41,10 +43,21 @@ def file_cleanup_logic(file_db: FileDB, conversion_relations_db: ConversionRelat
          if created_at_timestamp:
              created_at = calendar.timegm(time.strptime(created_at_timestamp, "%Y-%m-%d %H:%M:%S"))
              if now - created_at > ttl_minutes * 60:  # If the file was created more than the TTL seconds ago
@@ -146,9 +148,9 @@ index 166493b..610b4be 100644
 +                with file_db.conn:
 +                    file_db.conn.execute("BEGIN IMMEDIATE")
 +                    if any(file_db.conn.execute(
-+                        f"SELECT 1 FROM {jobs.TABLE_NAME} WHERE source_file_id = ? "
++                        f"SELECT 1 FROM {table} WHERE source_file_id = ? "
 +                        "AND status IN ('queued', 'running') LIMIT 1", (file['id'],)
-+                    ).fetchone() for jobs in job_dbs):
++                    ).fetchone() for table in job_tables):
 +                        continue
 +                    try:
 +                        delete_file_and_metadata(file['id'], file_db)
@@ -156,13 +158,13 @@ index 166493b..610b4be 100644
 +                        file_db.delete_file_metadata(file['id'])
 +                if delete_relation:
 +                    delete_relation(file['id'])
-
-
+ 
+ 
  def job_cleanup_logic(job_db) -> None:
-@@ -67,17 +80,20 @@ def job_cleanup_logic(job_db) -> None:
+@@ -68,17 +81,20 @@ def job_cleanup_logic(job_db) -> None:
      if not cleanup_enabled:
          return
-
+ 
 -    for job in job_db.list_jobs():
 -        if job.get("status") not in TERMINAL_STATUSES:
 -            continue
@@ -188,59 +190,56 @@ index 166493b..610b4be 100644
 +                finished_at = calendar.timegm(time.strptime(finished_timestamp, "%Y-%m-%d %H:%M:%S"))
 +                if now - finished_at > ttl_minutes * 60:
 +                    job_db.delete_job(job["id"])
-
-
+ 
+ 
  def guest_cleanup_logic() -> None:
-@@ -127,8 +143,19 @@ def chunk_cleanup_logic() -> None:
+@@ -129,21 +145,28 @@ def chunk_cleanup_logic() -> None:
              logger.exception("Failed to clean up chunk session %s", entry.name)
-
-
+ 
+ 
 +def cleanup_once() -> None:
-+    """Expire stored files, relations and finished jobs through the same policy."""
-+    file_cleanup_logic(FileDB())
-+    file_cleanup_logic(ConversionDB(), ConversionRelationsDB().delete_relation_by_converted)
-+    file_cleanup_logic(CompressionDB(), CompressionRelationsDB().delete_relation_by_compressed)
-+    job_cleanup_logic(ConversionJobDB())
-+    job_cleanup_logic(CompressionJobDB())
++    """Expire uploads, both kinds of output, their relations and finished jobs."""
++    with closing(FileDB()) as files:
++        file_cleanup_logic(files)
++    with closing(ConversionDB()) as outputs, closing(ConversionRelationsDB()) as relations:
++        file_cleanup_logic(outputs, relations.delete_relation_by_converted)
++    with closing(CompressionDB()) as outputs, closing(CompressionRelationsDB()) as relations:
++        file_cleanup_logic(outputs, relations.delete_relation_by_compressed)
++    with closing(ConversionJobDB()) as jobs:
++        job_cleanup_logic(jobs)
++    with closing(CompressionJobDB()) as jobs:
++        job_cleanup_logic(jobs)
 +    guest_cleanup_logic()
 +    chunk_cleanup_logic()
 +
 +
- def file_cleanup_task() -> None:
--    """Periodically run cleanup logic for uploaded and converted files.
-+    """Periodically run cleanup logic for uploaded, converted and compressed files.
-
-     Runs in an infinite loop, invoking file_cleanup_logic for both uploaded
-     files (FileDB) and converted files (ConversionDB / ConversionRelationsDB)
-@@ -137,12 +164,7 @@ def file_cleanup_task() -> None:
-     """
-     while True:
+ def file_cleanup_task(stop_event: threading.Event | None = None) -> None:
+     """Clean expired files, jobs and sessions once a minute until shutdown."""
+     stop_event = stop_event or threading.Event()
+     while not stop_event.is_set():
          try:
--            file_cleanup_logic(FileDB())
--            file_cleanup_logic(ConversionDB(), ConversionRelationsDB())
--            job_cleanup_logic(ConversionJobDB())
--            job_cleanup_logic(CompressionJobDB())
+-            with closing(FileDB()) as files:
+-                file_cleanup_logic(files)
+-            with closing(ConversionDB()) as outputs, closing(ConversionRelationsDB()) as relations:
+-                file_cleanup_logic(outputs, relations)
+-            with closing(ConversionJobDB()) as jobs:
+-                job_cleanup_logic(jobs)
+-            with closing(CompressionJobDB()) as jobs:
+-                job_cleanup_logic(jobs)
 -            guest_cleanup_logic()
 -            chunk_cleanup_logic()
 +            cleanup_once()
          except Exception:
              logger.exception("Cleanup error")
-         time.sleep(60) # Sleep for 1 minute
-@@ -159,4 +181,4 @@ def get_upload_cleanup_thread() -> threading.Thread:
-     """
-     thread = threading.Thread(target=file_cleanup_task)
-     thread.daemon = True # Allows the main program to exit even if the thread is running
--    return thread
-\ No newline at end of file
-+    return thread
+         if stop_event.wait(60):
 diff --git a/backend/db/file_db.py b/backend/db/file_db.py
-index de9a69a..826d70c 100644
+index 04dfd18..7b3a4a9 100644
 --- a/backend/db/file_db.py
 +++ b/backend/db/file_db.py
-@@ -173,6 +173,13 @@ class FileDB:
+@@ -185,6 +185,13 @@ class FileDB:
              return None
          return self._refresh_pdf_media_type(dict(row))
-
+ 
 +    def has_file_for_user(self, file_id: str, user_id: str, connection: sqlite3.Connection) -> bool:
 +        """Revalidate a source on the queue's existing write transaction."""
 +        return connection.execute(
@@ -248,14 +247,14 @@ index de9a69a..826d70c 100644
 +            (file_id, user_id),
 +        ).fetchone() is not None
 +
-     def list_files(self, user_id: str | None = None) -> list[dict]:
-         """Retrieve metadata for files, optionally filtered by user."""
-         cursor = self.conn.cursor()
+     @staticmethod
+     def _file_filter(user_id: str | None, search: str) -> tuple[str, list]:
+         clauses = []
 diff --git a/backend/db/settings_db.py b/backend/db/settings_db.py
-index 98e6cda..f40b706 100644
+index 5a40596..f551f36 100644
 --- a/backend/db/settings_db.py
 +++ b/backend/db/settings_db.py
-@@ -122,7 +122,7 @@ _DEFAULT_SETTINGS = {
+@@ -129,7 +129,7 @@ _DEFAULT_SETTINGS = {
      "auto_download":    False,
      "keep_originals":   True,
      "cleanup_enabled":  True,
@@ -263,8 +262,8 @@ index 98e6cda..f40b706 100644
 +    "cleanup_ttl_minutes": 1440,
      "datetime_display_format": DEFAULT_DATETIME_DISPLAY_FORMAT,
  }
-
-@@ -186,7 +186,7 @@ class SettingsDB:
+ 
+@@ -196,7 +196,7 @@ class SettingsDB:
                      auto_download  INTEGER NOT NULL DEFAULT 0,
                      keep_originals INTEGER NOT NULL DEFAULT 1,
                      cleanup_enabled INTEGER NOT NULL DEFAULT 1,
@@ -273,7 +272,7 @@ index 98e6cda..f40b706 100644
                      datetime_display_format TEXT NOT NULL DEFAULT '{DEFAULT_DATETIME_DISPLAY_FORMAT}'
                  )
              """)  # nosec B608
-@@ -198,7 +198,7 @@ class SettingsDB:
+@@ -211,7 +211,7 @@ class SettingsDB:
              "auto_download":       "INTEGER NOT NULL DEFAULT 0",
              "keep_originals":      "INTEGER NOT NULL DEFAULT 1",
              "cleanup_enabled":     "INTEGER NOT NULL DEFAULT 1",
@@ -281,32 +280,33 @@ index 98e6cda..f40b706 100644
 +            "cleanup_ttl_minutes": "INTEGER NOT NULL DEFAULT 1440",
              "datetime_display_format": f"TEXT NOT NULL DEFAULT '{DEFAULT_DATETIME_DISPLAY_FORMAT}'",
          })  # nosec B608
-
+ 
 diff --git a/backend/services/conversion_service.py b/backend/services/conversion_service.py
-index ab8c8a5..1ba060a 100644
+index 39de6a0..dd2677a 100644
 --- a/backend/services/conversion_service.py
 +++ b/backend/services/conversion_service.py
-@@ -124,13 +124,14 @@ def run_conversion_job(
+@@ -23,6 +23,7 @@ from core import (
+     compute_sha256_checksum,
+     delete_file_and_metadata,
+     get_settings,
++    media_type_aliases,
+     media_type_extensions,
+     validate_safe_path,
+ )
+@@ -117,6 +118,8 @@ def run_conversion_job(
          default_quality = default_qualities_db.get(user_id, output_format)
          if default_quality:
              quality = default_quality["quality"]
--
-     converter: ConverterInterface = converter_type(
-         source_metadata["storage_path"],
-         f"{temp_dir}/",
-         input_format,
-         output_format,
-     )
-+    if quality is None and converter.output_type in converter.get_formats_with_quality_options():
++    if quality is None and media_type_aliases.get(output_format, output_format) in converter_type.get_formats_with_quality_options():
 +        quality = "high"
-
-     try:
-         passthrough_base = WEB_ALIAS_PASSTHROUGH.get(input_format)
+ 
+     params = dict(
+         source_metadata=source_metadata, user_id=user_id, quality=quality, output_format=output_format,
 diff --git a/frontend/src/pages/Converter.tsx b/frontend/src/pages/Converter.tsx
-index ddc0129..6feb21f 100644
+index 4d0885c..18e4513 100644
 --- a/frontend/src/pages/Converter.tsx
 +++ b/frontend/src/pages/Converter.tsx
-@@ -280,7 +280,7 @@ function Converter() {
+@@ -283,7 +283,7 @@ function Converter() {
      const qualities = (selectedFormat && file.compatible_formats?.[selectedFormat]) || []
      const dq = defaultQualities[selectedFormat]
      const selectedQuality = qualities.length > 0
@@ -314,35 +314,22 @@ index ddc0129..6feb21f 100644
 +      ? (dq && qualities.includes(dq) ? dq : (qualities.includes('high') ? 'high' : undefined))
        : undefined
      return { selectedFormat, selectedQuality }
-   }, [defaultFormats, formatAliases, defaultQualities])
-@@ -544,7 +544,7 @@ function Converter() {
+   }, [defaultQualities])
+@@ -574,7 +574,7 @@ function Converter() {
          const qualities = pf.file.compatible_formats?.[format] || []
          const dq = defaultQualities[format]
          const selectedQuality = qualities.length > 0
 -          ? (dq && qualities.includes(dq) ? dq : (qualities.includes('medium') ? 'medium' : undefined))
 +          ? (dq && qualities.includes(dq) ? dq : (qualities.includes('high') ? 'high' : undefined))
            : undefined
-         return { ...pf, selectedFormat: format, selectedQuality, status: 'pending', errorMessage: undefined }
+         return { ...pf, selectedFormat: format, selectedQuality, status: 'pending', errorMessage: undefined, fallbackFormat: undefined }
        })
-@@ -963,7 +963,7 @@ function Converter() {
+@@ -1049,7 +1049,7 @@ function Converter() {
          const qualities = pf.file.compatible_formats?.[format] || []
          const dq = defaultQualities[format]
          const selectedQuality = qualities.length > 0
 -          ? (dq && qualities.includes(dq) ? dq : (qualities.includes('medium') ? 'medium' : undefined))
 +          ? (dq && qualities.includes(dq) ? dq : (qualities.includes('high') ? 'high' : undefined))
            : undefined
-         return { ...pf, selectedFormat: format, selectedQuality, status: 'pending', errorMessage: undefined }
+         return { ...pf, selectedFormat: format, selectedQuality, status: 'pending', errorMessage: undefined, fallbackFormat: undefined }
        })
-diff --git a/frontend/src/pages/Settings.tsx b/frontend/src/pages/Settings.tsx
-index 108b080..a3ccb32 100644
---- a/frontend/src/pages/Settings.tsx
-+++ b/frontend/src/pages/Settings.tsx
-@@ -189,7 +189,7 @@ function Settings() {
-   const [saveOriginals, setSaveOriginals] = useState(true)
-   const [dateTimeFormat, setDateTimeFormat] = useState(dateTimeDisplayFormat)
-   const [cleanupEnabled, setCleanupEnabled] = useState(true)
--  const [cleanupTtl, setCleanupTtl] = useState(60)
-+  const [cleanupTtl, setCleanupTtl] = useState(1440)
-   const [themeOpen, setThemeOpen] = useState(false)
-   const [languageOpen, setLanguageOpen] = useState(false)
-   const [loaded, setLoaded] = useState(false)

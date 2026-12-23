@@ -9,9 +9,141 @@
   "prHourlyLimit": 8,
   "prConcurrentLimit": 20,
   "constraints": {
-    "mise": "v2026.12.6"
+    "mise": "v2026.12.15"
   },
+  "customManagers": [
+    {
+      "description": "Shared MCP images from npm. The match runs through the image tag, so the package and its tag move together.",
+      "customType": "regex",
+      "managerFilePatterns": ["/^mcp-images\\.json$/"],
+      "matchStrings": [
+        "\"build_args\": \"MCP_PACKAGE=(?<depName>(?:@[^/\"]+/)?[^@/:\"]+)@(?<currentValue>[^\"\\\\]+)\",\\s*\"tag\": \"[^\"]+\""
+      ],
+      "datasourceTemplate": "npm"
+    },
+    {
+      "description": "Shared MCP images built from a GitHub tag.",
+      "customType": "regex",
+      "managerFilePatterns": ["/^mcp-images\\.json$/"],
+      "matchStrings": [
+        "\"build_args\": \"MCP_PACKAGE=git\\+https://github\\.com/(?<depName>[^@\"]+?)(?:\\.git)?@v(?<currentValue>[^\"\\\\]+)\\\\n[^\"]*\",\\s*\"tag\": \"[^\"]+\""
+      ],
+      "datasourceTemplate": "github-tags",
+      "extractVersionTemplate": "^v(?<version>.+)$"
+    },
+    {
+      "description": "MCP SDK installed beside a shared Python MCP server.",
+      "customType": "regex",
+      "managerFilePatterns": ["/^mcp-images\\.json$/"],
+      "matchStrings": ["MCP_SDK_SPEC=(?<depName>mcp)==(?<currentValue>[^\"\\\\]+)"],
+      "datasourceTemplate": "pypi"
+    },
+    {
+      "description": "The Slack image builds the Git tag of the version that the fleet runs from npm.",
+      "customType": "regex",
+      "managerFilePatterns": ["/^mcp-images\\.json$/", "/^mcp/Dockerfile\\.slack$/"],
+      "matchStrings": [
+        "SLACK_MCP_VERSION=(?<currentValue>[^\"\\\\]+)\",\\s*\"tag\": \"[^\"]+\"",
+        "ARG SLACK_MCP_VERSION=(?<currentValue>\\S+)"
+      ],
+      "depNameTemplate": "slack-mcp-server",
+      "datasourceTemplate": "npm"
+    },
+    {
+      "description": "MCP servers the fleet runs from npm.",
+      "customType": "regex",
+      "managerFilePatterns": ["/^mcp-fleet\\.json$/"],
+      "matchStrings": [
+        "\"type\": \"npx\",\\s*\"package\": \"(?<depName>[^\"]+)\",\\s*\"version\": \"(?<currentValue>[^\"]+)\""
+      ],
+      "datasourceTemplate": "npm"
+    },
+    {
+      "description": "MCP servers the fleet runs from PyPI.",
+      "customType": "regex",
+      "managerFilePatterns": ["/^mcp-fleet\\.json$/"],
+      "matchStrings": [
+        "\"type\": \"uvx\",\\s*\"package\": \"(?<depName>[^\"]+)\",\\s*\"version\": \"(?<currentValue>[^\"]+)\""
+      ],
+      "datasourceTemplate": "pypi"
+    },
+    {
+      "description": "The fleet's tag for an image built here follows the upstream version in mcp-images.json, not the registry.",
+      "customType": "regex",
+      "managerFilePatterns": ["/^mcp-fleet\\.json$/"],
+      "matchStrings": ["ghcr\\.io/alxleo/mcp-youtube:(?<currentValue>[^\"]+)\""],
+      "depNameTemplate": "jkawamoto/mcp-youtube-transcript",
+      "datasourceTemplate": "github-tags",
+      "extractVersionTemplate": "^v(?<version>.+)$"
+    },
+    {
+      "customType": "regex",
+      "managerFilePatterns": ["/^mcp-fleet\\.json$/"],
+      "matchStrings": ["ghcr\\.io/alxleo/mcp-zen:(?<currentValue>[^\"]+)\""],
+      "depNameTemplate": "BeehiveInnovations/zen-mcp-server",
+      "datasourceTemplate": "github-tags",
+      "extractVersionTemplate": "^v(?<version>.+)$"
+    },
+    {
+      "description": "ToolHive release that runs the fleet.",
+      "customType": "regex",
+      "managerFilePatterns": ["/^mcp-fleet\\.json$/"],
+      "matchStrings": ["\"toolhive_version\": \"(?<currentValue>[^\"]+)\""],
+      "depNameTemplate": "stacklok/toolhive",
+      "datasourceTemplate": "github-releases",
+      "extractVersionTemplate": "^v(?<version>.+)$"
+    },
+    {
+      "description": "MCPJam CLI that probes the fleet.",
+      "customType": "regex",
+      "managerFilePatterns": ["/^mcp-fleet\\.json$/"],
+      "matchStrings": ["\"mcpjam_version\": \"(?<currentValue>[^\"]+)\""],
+      "depNameTemplate": "@mcpjam/cli",
+      "datasourceTemplate": "npm"
+    },
+    {
+      "description": "Upstream tag that the auth proxy image clones, with the image tag that follows it.",
+      "customType": "regex",
+      "managerFilePatterns": ["/^mcp-auth-proxy/(?:Dockerfile|\\.ci\\.json)$/"],
+      "matchStrings": [
+        "ARG MCP_AUTH_PROXY_VERSION=(?<currentValue>v\\S+)",
+        "\"tag\": \"(?<currentValue>v[^\"]+)\",\\s*\"build_args\": \"MCP_AUTH_PROXY_VERSION=[^\"]+\""
+      ],
+      "depNameTemplate": "sigbit/mcp-auth-proxy",
+      "datasourceTemplate": "github-releases"
+    },
+    {
+      "description": "npm tools that every shared MCP image installs.",
+      "customType": "regex",
+      "managerFilePatterns": ["/^mcp/Dockerfile\\.(?:npm|python|slack)$/"],
+      "matchStrings": [
+        "\\s(?<depName>mcp-proxy|mcp-filter|minimatch|@modelcontextprotocol/sdk)@(?<currentValue>[0-9][^\\s\"]*)"
+      ],
+      "datasourceTemplate": "npm"
+    }
+  ],
   "packageRules": [
+    {
+      "description": "CI skips the shared MCP image matrix on bot PRs, so a green Renovate PR has not built or contract-tested these images.",
+      "matchManagers": ["custom.regex"],
+      "matchFileNames": ["mcp-images.json", "mcp/**"],
+      "prBodyNotes": [
+        "**Green checks do not cover the shared MCP images.** CI builds and contract-tests them only on PRs opened by a person, and merging this publishes them. Test the change on a maintainer's branch first."
+      ]
+    },
+    {
+      "description": "Run ARC tests on published base digests and let GitHub merge after required checks and review.",
+      "matchManagers": ["dockerfile"],
+      "matchFileNames": ["arc-runner/Dockerfile"],
+      "matchPackageNames": ["ghcr.io/alxleo/gitea-ci-runner"],
+      "matchCurrentValue": "latest",
+      "matchUpdateTypes": ["digest"],
+      "draftPR": false,
+      "automerge": true,
+      "automergeType": "pr",
+      "platformAutomerge": true,
+      "ignoreTests": false
+    },
     {
       "matchManagers": ["pip_requirements"],
       "matchFileNames": ["openbb-mcp/requirements.txt"],
@@ -33,8 +165,17 @@
         "anthropic",
         "google-genai"
       ],
-      "groupName": "FinRobot runtime",
-      "separateMajorMinor": false
+      "groupName": "FinRobot runtime"
+    },
+    {
+      "description": "FinRobot passes httpx clients to the provider SDKs, whose new majors accept only httpx2. Approve once upstream has moved.",
+      "matchFileNames": [
+        "finrobot-mcp/pyproject.toml"
+      ],
+      "matchUpdateTypes": [
+        "major"
+      ],
+      "dependencyDashboardApproval": true
     },
     {
       "description": "The shared image tool baseline updates with native mise lock hashes.",

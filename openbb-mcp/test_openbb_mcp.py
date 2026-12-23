@@ -1,6 +1,7 @@
 """Acceptance tests for the OpenBB MCP image (run with IMAGE_REF set)."""
 
 import ast
+from pathlib import Path
 
 EXPECTED_PACKAGES = {
     "openbb-core": "2.0.1",
@@ -39,6 +40,17 @@ def test_cache_directory_and_no_cli(docker, image_ref):
         "assert get_user_cache_directory() == '/cache'; "
         "import importlib.util; assert importlib.util.find_spec('openbb_cli') is None",
     )
+
+
+def test_uk_research_extension(docker, image_ref):
+    source = Path(__file__).parent / "research_tests"
+    docker.run(
+        "--network", "none",
+        "--mount", f"type=bind,src={source},dst=/research-tests,readonly",
+        "--entrypoint", "python",
+        image_ref,
+        "-m", "unittest", "discover", "--start-directory", "/research-tests",
+    )  # fmt: skip
 
 
 def test_serves_mcp_contract(docker, image_ref):

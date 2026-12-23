@@ -9,8 +9,8 @@
   {
     "name": "mcp-brave",
     "dockerfile": "Dockerfile.npm",
-    "build_args": "MCP_PACKAGE=@brave/brave-search-mcp-server@2.1.4",
-    "tag": "2.1.4",
+    "build_args": "MCP_PACKAGE=@brave/brave-search-mcp-server@2.2.0",
+    "tag": "2.2.0",
     "description": "Web search via Brave Search API (official)",
     "secrets": [
       "BRAVE_API_KEY"
@@ -29,8 +29,8 @@
   {
     "name": "mcp-searxng",
     "dockerfile": "Dockerfile.npm",
-    "build_args": "MCP_PACKAGE=mcp-searxng@2.9.0",
-    "tag": "2.9.0",
+    "build_args": "MCP_PACKAGE=mcp-searxng@2.15.0",
+    "tag": "2.15.0",
     "description": "Self-hosted metasearch via SearXNG",
     "contract": "mcp-contracts/mcp-searxng.json"
   },
@@ -61,8 +61,8 @@
   {
     "name": "mcp-youtube",
     "dockerfile": "Dockerfile.python",
-    "build_args": "MCP_PACKAGE=git+https://github.com/jkawamoto/mcp-youtube-transcript@v0.8.3\nMCP_ENTRYPOINT=mcp-youtube-transcript\nMCP_SDK_SPEC=mcp>=2,<3",
-    "tag": "0.8.3",
+    "build_args": "MCP_PACKAGE=git+https://github.com/jkawamoto/mcp-youtube-transcript@v0.8.5\nMCP_ENTRYPOINT=mcp-youtube-transcript\nMCP_SDK_SPEC=mcp==2.4.1",
+    "tag": "0.8.5",
     "description": "YouTube transcript and video metadata extraction",
     "contract": "mcp-contracts/mcp-youtube.json",
     "test_commands": [
@@ -91,8 +91,8 @@
   {
     "name": "mcp-karakeep",
     "dockerfile": "Dockerfile.npm",
-    "build_args": "MCP_PACKAGE=@karakeep/mcp@0.34.0",
-    "tag": "0.34.0",
+    "build_args": "MCP_PACKAGE=@karakeep/mcp@0.36.0",
+    "tag": "0.36.0",
     "description": "Karakeep bookmark and note management",
     "secrets": [
       "KARAKEEP_API_KEY",

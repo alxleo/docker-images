@@ -8,13 +8,12 @@ Auto-discovered from `*/Dockerfile`. Per-image config in optional `.ci.json` fil
 
 | Image | Why | Remove when |
 |-------|-----|-------------|
-| `bookorbit-mcp` | Native BookOrbit HTTP server for amd64 and arm64, with read-only mode enabled by default | [Upstream](https://github.com/joshstrange/bookorbit-mcp) publishes a public image for both architectures |
 | `mcp-auth-proxy` | OAuth proxy on Alpine runtime (homelab compose needs /bin/sh for secret-loading entrypoint) | Upstream ships an image with /bin/sh and `*_FILE` env-var support |
 | `gitea-ci-runner` | Pinned Python, Node, lint, Kubernetes, and automation CLIs for Gitea Actions | When the homelab workflows no longer need a shared job image |
 | `arc-runner` | GitHub Actions runner pool image for GARM, inheriting gitea-ci-runner | When GitHub-hosted runners cover the homelab's runner pool |
 | `mcp-reddit` | Custom Reddit search server backed by SearXNG and archives | Reddit restores viable personal API access |
 | `finrobot-mcp` | FinRobot V2 API plus a restricted OpenAPI MCP facade | FinRobot V2 ships a supported MCP server |
-| `litellm` | Patched LiteLLM LTS proxy for the homelab AI gateway and workstation control-plane | Upstream image needs no patches |
+| `litellm` | LiteLLM with gateway pricing, MCP admission and subscription fixes | Upstream passes the offline pricing and MCP tests |
 | `mcp-openbb` | OpenBB native Streamable HTTP MCP with SEC, FRED, ECB, IMF, CBOE, Nasdaq, BLS, Federal Reserve, and Yahoo Finance extensions | OpenBB ships a native image with the same policy controls |
 | `transmute` | Transmute app runtime with household quality and retention defaults | Never (custom application) |
 | `open-terminal-opencode` | Upstream Open Terminal OpenShift image with the pinned OpenCode CLI for native ACP | An upstream Open Terminal OpenShift image includes OpenCode |
@@ -27,6 +26,7 @@ images receive no new builds or security updates.
 | Image | Replacement |
 |-------|-------------|
 | `reading-room-runner` | Use the common `arc-runner` image. |
+| `bookorbit-mcp` | The upstream Docker Hub image supports amd64 and arm64 from v0.6.3. Set `BOOKORBIT_READ_ONLY=true` to retain read-only mode. |
 | `caddy-cloudflare` | The routing tests use stock Caddy. Deployments that use plugins need their own module build. |
 | `docs-hub` | Service retired. |
 | `homelab-observer` | Observer workload retired. |
@@ -68,6 +68,9 @@ settings belong in homelab-projected files rather than the image.
 The pinned BLS 2.0.0 series fetcher inherits mandatory credential validation,
 despite upstream documentation describing the key as optional. Keyless metadata
 search works; series retrieval needs a BLS key or a supported upstream fix.
+Start it with `--app /opt/openbb-research/integration.py` and add `research` to the
+allowed and default tool categories for two keyless UK tools: Bank of England gilt
+curves and iShares gilt fund profiles.
 
 `finrobot-mcp` uses the FinRobot V2 source at commit
 `2717499b8e30f242640af08c4ad9afd1113c2d45`. Run the same image with `api` for
@@ -134,7 +137,7 @@ just test-toolhive-fleet replacements  # Hacker News + Sequential Thinking only
 The live test runs the pinned Hacker News and Sequential Thinking packages on
 Node 26 and Arxiv on Python 3.14 through ToolHive, then connects Jina through
 ToolHive's native remote transport. It verifies their complete 11-, 1-, 19-,
-and 21-tool contracts, makes harmless calls against both retired-image
+and 12-tool contracts, makes harmless calls against both retired-image
 replacements, and checks every handshake independently with MCPJam. The Hacker
 News lane also proves that an allow-list hides and rejects a blocked tool. It
 uses an isolated temporary ToolHive state directory and removes only its
@@ -144,9 +147,9 @@ The live fleet oracle uses deterministic tool contracts and MCPJam’s native
 `server probe` to verify initialization independently.
 
 Jina is direct-remote and no longer uses `mcp-remote`. Its ToolHive secret
-`JINA_AUTHORIZATION` must contain the complete header value
-(`Bearer <JINA_API_KEY>`), allowing ToolHive to inject it without putting the
-credential in the catalog, command line, or persisted workload configuration.
+`JINA_API_KEY` holds the bare key. ToolHive adds the `Bearer` prefix and skips
+OAuth discovery, and the credential stays out of the catalog, command line, and
+persisted workload configuration.
 
 ## Adding a New Image
 

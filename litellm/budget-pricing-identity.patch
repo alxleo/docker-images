@@ -1,11 +1,11 @@
---- a/litellm/cost_calculator.py
-+++ b/litellm/cost_calculator.py
-@@ -2241,7 +2241,7 @@
-                         getattr(response_object, HIDDEN_PARAMS_ATTR),
-                     )
-                     provider_response_cost: Final = get_response_cost_from_hidden_params(hidden_params)
--                    if provider_response_cost is not None and not custom_pricing:
-+                    if provider_response_cost is not None and not custom_pricing and base_model is None:
-                         return provider_response_cost
- 
-             response_cost = completion_cost(
+--- a/litellm/cost/entry.py
++++ b/litellm/cost/entry.py
+@@ -349,7 +349,7 @@
+         or custom_cost_per_second is not None
+         or requested_model_info_override is not None
+     )
+-    if not caller_passed_prices:
++    if not caller_passed_prices and base_model is None:
+         stated_cost: Final = _header_stated_cost(
+             completion_response=completion_response,
+             model=model,

@@ -27,7 +27,7 @@ from time import monotonic
 from typing import Any
 from urllib.parse import urlparse
 
-import httpx  # dependency of the mcp SDK — no extra install
+import httpx2  # dependency of the mcp SDK — no extra install
 from mcp.server.mcpserver import MCPServer
 from starlette.requests import Request
 from starlette.responses import PlainTextResponse
@@ -71,7 +71,7 @@ SHARE_LINK_ERROR = (
     "…/comments/<id>/… URL instead."
 )
 
-_client = httpx.Client(headers={"User-Agent": USER_AGENT}, timeout=TIMEOUT)
+_client = httpx2.Client(headers={"User-Agent": USER_AGENT}, timeout=TIMEOUT)
 
 mcp = MCPServer("reddit", version="1.3.1")
 
@@ -116,10 +116,10 @@ def _get(path: str, params: dict[str, Any]) -> list[dict[str, Any]]:
         try:
             resp = _client.get(f"{API}{path}", params=query)
             resp.raise_for_status()
-        except httpx.TimeoutException:
+        except httpx2.TimeoutException:
             if attempt == MAX_ATTEMPTS:
                 raise
-        except httpx.HTTPStatusError as exc:
+        except httpx2.HTTPStatusError as exc:
             # 4xx won't improve on retry — only retry 5xx
             if attempt == MAX_ATTEMPTS or not exc.response.is_server_error:
                 raise
@@ -219,7 +219,7 @@ SEARCH_UNAVAILABLE = (
 def _reddit_native_search(subreddit: str, query: str, sort: str, want: int) -> list[dict[str, str]]:
     """Search via Reddit's own search.rss (native, freshest source).
 
-    Returns thread hits [{subreddit, id, title, url}]. Raises httpx.HTTPError on a
+    Returns thread hits [{subreddit, id, title, url}]. Raises httpx2.HTTPError on a
     non-200 (notably 429 rate-limit or 403) so the caller falls back to SearXNG.
     """
     sort_val = sort if sort in ("relevance", "top", "new") else "relevance"
@@ -253,7 +253,7 @@ def _searxng_reddit(query: str, subreddit: str, want: int) -> list[dict[str, str
     """Full-text Reddit search via the self-hosted SearXNG JSON API.
 
     Returns thread hits [{subreddit, id, title, url}] in SearXNG relevance order,
-    deduped by submission id. Raises httpx.HTTPError if SearXNG is unreachable.
+    deduped by submission id. Raises httpx2.HTTPError if SearXNG is unreachable.
     """
     scope = f"r/{subreddit}" if subreddit else "reddit"
     resp = _client.get(
@@ -319,11 +319,11 @@ def _search_reddit_uncached(query: str, subreddit: str, limit: int, sort: str) -
         hits = _reddit_native_search(subreddit, query, sort, want)
         if hits:
             return _enrich_and_format(hits, subreddit, query, limit, sort)
-    except (httpx.HTTPError, ValueError):
+    except (httpx2.HTTPError, ValueError):
         pass
     try:
         hits = _searxng_reddit(query, subreddit, want)
-    except (httpx.HTTPError, ValueError):  # unreachable, or a non-JSON body (json.JSONDecodeError ⊂ ValueError)
+    except (httpx2.HTTPError, ValueError):  # unreachable, or a non-JSON body (json.JSONDecodeError ⊂ ValueError)
         return _pullpush_fallback(query, subreddit, limit, sort)
     if not hits:
         return _pullpush_fallback(query, subreddit, limit, sort)
@@ -354,7 +354,7 @@ def _pullpush_fallback(query: str, subreddit: str, limit: int, sort: str) -> str
         resp = _client.get(PULLPUSH_API, params=params)
         resp.raise_for_status()
         posts = [p for p in resp.json().get("data", []) if not _is_removed(p)]
-    except (httpx.HTTPError, ValueError):
+    except (httpx2.HTTPError, ValueError):
         return SEARCH_UNAVAILABLE
     if not posts:
         return SEARCH_UNAVAILABLE
