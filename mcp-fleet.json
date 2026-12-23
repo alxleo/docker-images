@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "toolhive_version": "0.81.0",
-  "mcpjam_version": "6.0.1",
+  "mcpjam_version": "6.5.0",
   "secrets_provider": "environment",
   "group": "homelab",
   "defaults": {
