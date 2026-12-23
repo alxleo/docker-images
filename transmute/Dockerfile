@@ -22,7 +22,7 @@ ADD https://github.com/kevinhendricks/KindleUnpack.git#bf0ca6ece4e73494625e7950b
 
 # Drop the dependency rebuild when upstream includes the decoder and trust-store fixes:
 # https://github.com/python-pillow/Pillow/security/advisories/GHSA-8g5g-8vmr-9782
-FROM ghcr.io/transmute-app/transmute:v2.1.1@sha256:87b669d835d9e68bdbc4082ab061cb361cd3ecee69c14ccfa9a3814d326b6707
+FROM ghcr.io/transmute-app/transmute:2.5.0@sha256:aa28bf8ec758768fb233b3aa23f46feb9517b58240052111c2652f4879fcb6f6
 LABEL org.opencontainers.image.source="https://github.com/alxleo/docker-images"
 
 COPY requirements.txt /tmp/transmute-security-requirements.txt
