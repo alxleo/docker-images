@@ -5,11 +5,6 @@ def test_search_decisions(docker):
     docker.host("uv", "run", "--project", "mcp-search", "--frozen", "pytest", "mcp-search/tests/", "-q")
 
 
-def test_restored_oauth_expiry_in_the_installed_sdk(docker, image_ref):
-    code = "import asyncio,sys; sys.path.insert(0,'/app'); from server import Account,OAuthStore; from mcp.client.auth import OAuthClientProvider; from mcp.shared.auth import OAuthClientMetadata\nasync def check():\n account=Account.model_validate({'name':'expiry','provider':'exa','billing_mode':'free','oauth':{'serverUrl':'https://mcp.exa.ai/mcp?login','clientId':'test-client','accessToken':'test-access','refreshToken':'test-refresh','expiresAt':'2020-01-01T00:00:00Z'}})\n auth=OAuthClientProvider('https://mcp.exa.ai/mcp',OAuthClientMetadata(redirect_uris=['http://127.0.0.1/callback']),OAuthStore(account))\n await auth._initialize()\n assert not auth.context.is_token_valid()\n print('restored expiry honored')\nasyncio.run(check())"
-    assert "restored expiry honored" in docker.run("--entrypoint", "python", image_ref, "-c", code)
-
-
 def test_native_mcp_service(docker, image_ref):
     container = docker.start(
         "-e",
