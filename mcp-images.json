@@ -9,8 +9,8 @@
   {
     "name": "mcp-brave",
     "dockerfile": "Dockerfile.npm",
-    "build_args": "MCP_PACKAGE=@brave/brave-search-mcp-server@2.1.4",
-    "tag": "2.1.4",
+    "build_args": "MCP_PACKAGE=@brave/brave-search-mcp-server@2.2.0",
+    "tag": "2.2.0",
     "description": "Web search via Brave Search API (official)",
     "secrets": [
       "BRAVE_API_KEY"
