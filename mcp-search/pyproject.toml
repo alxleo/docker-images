@@ -3,7 +3,7 @@ name = "mcp-search"
 version = "0.1.0"
 # Stock Pyright installs this dependency set with its bundled Python 3.14.
 requires-python = ">=3.14,<3.16"
-dependencies = ["mcp[cli]==2.3.0"]
+dependencies = ["mcp[cli]==2.4.1"]
 
 [dependency-groups]
 dev = ["pytest==9.2.0", "pyright==1.1.411"]
