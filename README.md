@@ -137,7 +137,7 @@ just test-toolhive-fleet replacements  # Hacker News + Sequential Thinking only
 The live test runs the pinned Hacker News and Sequential Thinking packages on
 Node 26 and Arxiv on Python 3.14 through ToolHive, then connects Jina through
 ToolHive's native remote transport. It verifies their complete 11-, 1-, 19-,
-and 21-tool contracts, makes harmless calls against both retired-image
+and 12-tool contracts, makes harmless calls against both retired-image
 replacements, and checks every handshake independently with MCPJam. The Hacker
 News lane also proves that an allow-list hides and rejects a blocked tool. It
 uses an isolated temporary ToolHive state directory and removes only its
@@ -147,9 +147,9 @@ The live fleet oracle uses deterministic tool contracts and MCPJam’s native
 `server probe` to verify initialization independently.
 
 Jina is direct-remote and no longer uses `mcp-remote`. Its ToolHive secret
-`JINA_AUTHORIZATION` must contain the complete header value
-(`Bearer <JINA_API_KEY>`), allowing ToolHive to inject it without putting the
-credential in the catalog, command line, or persisted workload configuration.
+`JINA_API_KEY` holds the bare key. ToolHive adds the `Bearer` prefix and skips
+OAuth discovery, and the credential stays out of the catalog, command line, and
+persisted workload configuration.
 
 ## Adding a New Image
 

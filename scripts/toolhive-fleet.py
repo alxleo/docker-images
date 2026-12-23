@@ -174,16 +174,11 @@ def validate_fleet(fleet: dict[str, Any]) -> list[str]:
             if not ENV_PATTERN.fullmatch(secret.get("target", "")):
                 errors.append(f"{where}: invalid secret target {secret.get('target')!r}")
 
-        header_secrets = server.get("header_secrets", [])
-        if header_secrets and source_type != "remote":
-            errors.append(f"{where}: header_secrets are supported only for remote sources")
-        for header_secret in header_secrets:
-            if (
-                not isinstance(header_secret, dict)
-                or not re.fullmatch(r"[A-Za-z0-9-]+", header_secret.get("header", ""))
-                or not ENV_PATTERN.fullmatch(header_secret.get("secret", ""))
-            ):
-                errors.append(f"{where}: invalid header secret entry")
+        if "bearer_secret" in server:
+            if source_type != "remote":
+                errors.append(f"{where}: bearer_secret is supported only for remote sources")
+            if not ENV_PATTERN.fullmatch(str(server["bearer_secret"])):
+                errors.append(f"{where}: invalid bearer_secret {server['bearer_secret']!r}")
 
         for env_var in server.get("environment", []):
             if (
@@ -294,6 +289,13 @@ def source_reference(source: dict[str, Any]) -> str:
     return source["url"]
 
 
+def secret_variables(server: dict[str, Any]) -> list[str]:
+    names = [secret["name"] for secret in server.get("secrets", [])]
+    if bearer_secret := server.get("bearer_secret"):
+        names.append(bearer_secret)
+    return [f"TOOLHIVE_SECRET_{name}" for name in names]
+
+
 def workload_argv(
     fleet: dict[str, Any],
     server: dict[str, Any],
@@ -366,13 +368,9 @@ def workload_argv(
         argv.append("--allow-docker-gateway")
     for secret in server.get("secrets", []):
         argv.extend(["--secret", f"{secret['name']},target={secret['target']}"])
-    for header_secret in server.get("header_secrets", []):
-        argv.extend(
-            [
-                "--remote-forward-headers-secret",
-                f"{header_secret['header']}={header_secret['secret']}",
-            ]
-        )
+    if bearer_secret := server.get("bearer_secret"):
+        # A configured token makes ToolHive skip OAuth discovery on the remote.
+        argv.extend(["--remote-auth-bearer-token", f"{bearer_secret},target=bearer_token"])
     for env_var in server.get("environment", []):
         env_name = env_var["name"]
         if "value" in env_var:
@@ -424,12 +422,9 @@ def render_plan(
     endpoint_host = host or fleet["defaults"]["host"]
     secret_environment = sorted(
         {
-            f"TOOLHIVE_SECRET_{secret_name}"
+            variable
             for server in servers
-            for secret_name in [
-                *(secret["name"] for secret in server.get("secrets", [])),
-                *(header["secret"] for header in server.get("header_secrets", [])),
-            ]
+            for variable in secret_variables(server)
         }
     )
     return {
@@ -537,12 +532,9 @@ def main() -> int:
             execution_env = os.environ.copy()
             execution_env.setdefault("TOOLHIVE_SECRETS_PROVIDER", fleet["secrets_provider"])
             missing_secrets = [
-                f"TOOLHIVE_SECRET_{secret_name}"
-                for secret_name in [
-                    *(secret["name"] for secret in server.get("secrets", [])),
-                    *(header["secret"] for header in server.get("header_secrets", [])),
-                ]
-                if not execution_env.get(f"TOOLHIVE_SECRET_{secret_name}")
+                variable
+                for variable in secret_variables(server)
+                if not execution_env.get(variable)
             ]
             if missing_secrets:
                 raise FleetError(

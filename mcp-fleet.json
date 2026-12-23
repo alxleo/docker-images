@@ -82,9 +82,7 @@
       "port": 19108,
       "state": "ready",
       "source": {"type": "remote", "url": "https://mcp.jina.ai/v1"},
-      "header_secrets": [
-        {"header": "Authorization", "secret": "JINA_AUTHORIZATION"}
-      ],
+      "bearer_secret": "JINA_API_KEY",
       "contract": "mcp-contracts/mcp-jina.json",
       "allow_tools": [
         "capture_screenshot_url",

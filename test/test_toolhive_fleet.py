@@ -98,12 +98,12 @@ def test_jina_uses_direct_remote_with_secret_backed_authorization(fleet):
 
     assert "mcp-remote" not in " ".join(argv)
     assert argv[-1] == "https://mcp.jina.ai/v1"
-    flag = argv.index("--remote-forward-headers-secret")
-    assert argv[flag + 1] == "Authorization=JINA_AUTHORIZATION"
+    flag = argv.index("--remote-auth-bearer-token")
+    assert argv[flag + 1] == "JINA_API_KEY,target=bearer_token"
     assert "--secret" not in argv
     assert toolhive_fleet.render_plan(fleet, [jina])["environment"][
         "required_secret_variables"
-    ] == ["TOOLHIVE_SECRET_JINA_AUTHORIZATION"]
+    ] == ["TOOLHIVE_SECRET_JINA_API_KEY"]
 
 
 def test_exec_requires_runtime_environment(fleet, monkeypatch):
