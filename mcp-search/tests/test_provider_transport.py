@@ -1,0 +1,176 @@
+"""Drive call_provider through the locked MCP SDK, with only the network replaced."""
+
+import asyncio
+import importlib.util
+import json
+import sys
+import time
+from functools import partial
+from pathlib import Path
+from urllib.parse import parse_qs
+
+import httpx2
+import pytest
+
+spec = importlib.util.spec_from_file_location("search_server_transport", Path(__file__).parents[1] / "server.py")
+assert spec is not None and spec.loader is not None
+server = importlib.util.module_from_spec(spec)
+sys.modules[spec.name] = server
+spec.loader.exec_module(server)
+
+OAUTH_PROVIDERS = sorted(server.LOGIN_ENDPOINTS)
+
+
+class Provider:
+    """One hosted MCP and its authorization server. It accepts only the refreshed token."""
+
+    def __init__(self, provider: str, *, refresh_status: int = 200) -> None:
+        self.url = httpx2.URL(server.LOGIN_ENDPOINTS[provider])
+        self.issuer = server.ISSUERS[provider]
+        self.refresh_status = refresh_status
+        self.sent_tokens: list[str | None] = []
+        self.refreshes: list[tuple[str, dict[str, list[str]]]] = []
+
+    def __call__(self, request: httpx2.Request) -> httpx2.Response:
+        path = request.url.path
+        if path.startswith("/.well-known/oauth-protected-resource"):
+            resource = str(self.url.copy_with(query=None))
+            return httpx2.Response(200, json={"resource": resource, "authorization_servers": [self.issuer]})
+        if path.startswith("/.well-known/"):
+            base = self.issuer.rstrip("/")
+            metadata = {
+                "issuer": self.issuer,
+                "authorization_endpoint": f"{base}/authorize",
+                "token_endpoint": f"{base}/token",
+                "response_types_supported": ["code"],
+            }
+            return httpx2.Response(200, json=metadata)
+        if path == "/token":
+            self.refreshes.append((str(request.url), parse_qs(request.content.decode())))
+            if self.refresh_status != 200:
+                return httpx2.Response(self.refresh_status, json={"error": "invalid_grant"})
+            token = {"access_token": "fresh", "refresh_token": "rotated", "token_type": "Bearer", "expires_in": 3600}
+            return httpx2.Response(200, json=token)
+        self.sent_tokens.append(request.headers.get("authorization"))
+        if self.sent_tokens[-1] != "Bearer fresh":
+            return httpx2.Response(401, headers={"www-authenticate": "Bearer"})
+        return mcp_response(request)
+
+
+def mcp_response(request: httpx2.Request) -> httpx2.Response:
+    if request.method != "POST":
+        return httpx2.Response(405 if request.method == "GET" else 200)
+    message = json.loads(request.content)
+    if "id" not in message:
+        return httpx2.Response(202)
+    if message["method"] == "initialize":
+        version = message["params"]["protocolVersion"]
+        result = {"protocolVersion": version, "capabilities": {}, "serverInfo": {"name": "p", "version": "1"}}
+    elif message["method"] == "tools/call":
+        result = {"content": [{"type": "text", "text": "found"}]}
+    else:
+        result = {"tools": []}
+    return httpx2.Response(200, json={"jsonrpc": "2.0", "id": message["id"], "result": result})
+
+
+@pytest.fixture
+def connect(monkeypatch, tmp_path):
+    monkeypatch.setenv("SEARCH_STATE_DIR", str(tmp_path))
+    client = httpx2.AsyncClient
+
+    def install(handler):
+        monkeypatch.setattr(server.httpx2, "AsyncClient", partial(client, transport=httpx2.MockTransport(handler)))
+
+    return install
+
+
+def oauth_account(provider: str):
+    seed = {
+        "serverUrl": server.LOGIN_ENDPOINTS[provider],
+        "clientId": "public-client",
+        "accessToken": "stale",
+        "refreshToken": "seed-refresh",
+        "expiresAt": "2020-01-01T00:00:00Z",
+    }
+    return server.Account.model_validate(
+        {"name": "shared", "provider": provider, "billing_mode": "free", "oauth": seed}
+    )
+
+
+def oauth_slot(provider: str):
+    return server.Slot(provider, "shared", oauth_account(provider))
+
+
+@pytest.mark.parametrize("provider", OAUTH_PROVIDERS)
+@pytest.mark.parametrize("saved", [False, True], ids=["seed", "state-from-an-older-sdk"])
+def test_expired_account_refreshes_at_its_issuer_and_survives_a_restart(connect, provider, saved):
+    slot = oauth_slot(provider)
+    path = server.OAuthStore(slot.credential).path
+    if saved:
+        old = {"access_token": "stale", "token_type": "Bearer", "refresh_token": "saved-refresh"}
+        path.write_text(json.dumps(old | {"expires_at": time.time() - 60}))
+    upstream = Provider(provider)
+    connect(upstream)
+
+    result = asyncio.run(server.call_provider(slot, {"query": "q"}))
+
+    assert result.content[0].text == "found"
+    assert "Bearer stale" not in upstream.sent_tokens
+    [(url, form)] = upstream.refreshes
+    assert url == f"{upstream.issuer.rstrip('/')}/token"
+    assert form["refresh_token"] == ["saved-refresh" if saved else "seed-refresh"]
+    assert form["client_id"] == ["public-client"]
+    assert json.loads(path.read_text())["refresh_token"] == "rotated"
+
+    asyncio.run(server.call_provider(oauth_slot(provider), {"query": "q"}))
+    assert len(upstream.refreshes) == 1
+
+
+def test_refresh_token_is_not_sent_to_another_issuer(connect):
+    upstream = Provider("exa")
+    upstream.issuer = "https://elsewhere.example"
+    connect(upstream)
+    with pytest.raises(BaseException) as caught:
+        asyncio.run(server.call_provider(oauth_slot("exa"), {"query": "q"}))
+    assert upstream.refreshes == []
+    assert server.exception_failure(caught.value) == ("reconnect_required", 300)
+
+
+def test_dead_account_is_skipped_for_the_next_slot(connect):
+    upstream = Provider("exa", refresh_status=400)
+
+    def handler(request):
+        signed_in = "login" in request.url.params or not request.url.path.startswith("/mcp")
+        return upstream(request) if signed_in else mcp_response(request)
+
+    connect(handler)
+    pool = server.SearchPool([])
+    pool.slots = [oauth_slot("exa"), server.Slot("exa", "anonymous")]
+    result = asyncio.run(pool.search("q", "q", 1))
+    assert result["account"] == "anonymous"
+    assert [attempt["status"] for attempt in result["attempts"]] == ["reconnect_required"]
+
+
+@pytest.mark.parametrize(
+    ("status", "headers", "expected"),
+    [
+        (402, {}, ("quota_exhausted", 3600)),
+        (429, {"retry-after": "7"}, ("rate_limited", 7)),
+        (401, {}, ("account_unavailable", 300)),
+        (500, {}, None),
+    ],
+)
+@pytest.mark.parametrize("failing", ["initialize", "tools/call"])
+def test_http_status_still_selects_a_backup(connect, status, headers, expected, failing):
+    def handler(request):
+        if request.method == "POST" and json.loads(request.content)["method"] == failing:
+            return httpx2.Response(status, headers=headers)
+        return mcp_response(request)
+
+    connect(handler)
+    account = server.Account.model_validate(
+        {"name": "keyed", "provider": "exa", "billing_mode": "free", "api_key": "test-key"}
+    )
+    with pytest.raises(BaseException) as caught:
+        asyncio.run(server.call_provider(server.Slot("exa", "keyed", account), {"query": "q"}))
+    assert server.exception_failure(caught.value) == expected

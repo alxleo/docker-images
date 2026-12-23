@@ -9,7 +9,7 @@
   "prHourlyLimit": 8,
   "prConcurrentLimit": 20,
   "constraints": {
-    "mise": "v2026.12.6"
+    "mise": "v2026.12.15"
   },
   "packageRules": [
     {
@@ -33,8 +33,17 @@
         "anthropic",
         "google-genai"
       ],
-      "groupName": "FinRobot runtime",
-      "separateMajorMinor": false
+      "groupName": "FinRobot runtime"
+    },
+    {
+      "description": "FinRobot passes httpx clients to the provider SDKs, whose new majors accept only httpx2. Approve once upstream has moved.",
+      "matchFileNames": [
+        "finrobot-mcp/pyproject.toml"
+      ],
+      "matchUpdateTypes": [
+        "major"
+      ],
+      "dependencyDashboardApproval": true
     },
     {
       "description": "The shared image tool baseline updates with native mise lock hashes.",

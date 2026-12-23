@@ -2,19 +2,19 @@
   "lock_version": 1,
   "tools": [
     {
-      "input_schema_sha256": "sha256:2fd693c14f7fe888e8af65f9b477530cd4b95767cdc0a667d36a3b6fef5f1e85",
+      "input_schema_sha256": "sha256:2553571acd0b0a0c5d89e3af9204b21708128857f9ef4d39cf1004e9f96ce340",
       "name": "get_available_languages"
     },
     {
-      "input_schema_sha256": "sha256:2c3a0a416221099c15b78bafa20f80a9205820dc41e881c38810a335b9d8b406",
+      "input_schema_sha256": "sha256:ef816da7eb6a628ce61da50f2d92fa4705b9d73959b6cb2d270b99e1276a230b",
       "name": "get_timed_transcript"
     },
     {
-      "input_schema_sha256": "sha256:65eb3c590cfe8dee9e4f695d6799b3001c5d31dda7cead619d9f7d2f64f6338b",
+      "input_schema_sha256": "sha256:ef816da7eb6a628ce61da50f2d92fa4705b9d73959b6cb2d270b99e1276a230b",
       "name": "get_transcript"
     },
     {
-      "input_schema_sha256": "sha256:fb74825cad9ac601ff0d0063fce98a82bc5527ac88b3de49098a41e31edbe1ae",
+      "input_schema_sha256": "sha256:2553571acd0b0a0c5d89e3af9204b21708128857f9ef4d39cf1004e9f96ce340",
       "name": "get_video_info"
     }
   ]

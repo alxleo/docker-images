@@ -10,21 +10,21 @@
 # Every tool pin lives in mise.toml, which `mise install` reads below; this
 # file holds no tool versions.
 
-FROM ghcr.io/jdx/mise:2026.12.6@sha256:69dd5e24afd791466468353c293028f47ec9e6cf198f27924285c539db8d01ee AS mise
+FROM ghcr.io/jdx/mise:2026.12.15@sha256:a91c955b883f6ea1f24d595685e2e5d5b59e5c664b90fa9145f309e596ce16e2 AS mise
 
 # Pin the upstream multi-arch Bun index while retaining mise's tool metadata.
 # This helper stage is mounted into the final RUN and is never published.
 # hadolint ignore=DL3049
-FROM oven/bun:1.4.4@sha256:1d22548f177f4ff38e0c15baa3c2c46c6c2060ba2d1bc573bb4720b407548f1d AS bun
+FROM oven/bun:1.5.0@sha256:01967713f1169462f5d7a800801b3371a1061262bb44b9425a9049cee5d8eed8 AS bun
 
 # The pinned Gitea image supplies the reviewed Docker client, Compose, Buildx,
 # and Git LFS binaries without bringing its runner tool cache or daemon into
 # the final image.
-FROM docker.gitea.com/runner-images:ubuntu-26.04@sha256:203ba5eff144b485821fc41c47f29ed24333304660e953e8983b9b852e013ca0 AS runner-tools
+FROM docker.gitea.com/runner-images:ubuntu-26.04@sha256:84d1dc7112959c55e75b4c91d6c8877d2a03a8bdbe7f0d3fdcd2b54924dd90ce AS runner-tools
 
 # Ubuntu publishes a multi-platform index; pinning the mirrored index keeps
 # amd64 and arm64 jobs on the same reviewed release.
-FROM ghcr.io/alxleo/base-images/ubuntu:26.04@sha256:c202756ac899790f16463da49f57a89b442a4f86e789b78d37819c8400bf15e8
+FROM ghcr.io/alxleo/base-images/ubuntu:26.04@sha256:df3380f033d0c075b56eecb110ae359631b8536edd60363b4842d12c856a7448
 
 LABEL org.opencontainers.image.source="https://github.com/alxleo/docker-images" \
       org.opencontainers.image.title="Gitea CI runner job image" \
