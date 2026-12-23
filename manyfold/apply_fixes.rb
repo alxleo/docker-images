@@ -53,3 +53,22 @@ replace("app/uploaders/model_file_uploader.rb", "  def generate_location", <<~'C
 
   def generate_location
 CODE
+
+# CVE-2026-140016: the Dockerfile installs what this lockfile names.
+replace("Gemfile.lock", <<~'BEFORE'.gsub(/^/, "    "), <<~'AFTER'.gsub(/^/, "    "))
+  websocket-driver (0.8.2)
+    base64
+    websocket-extensions (>= 0.1.0)
+  websocket-extensions (0.1.5)
+BEFORE
+  websocket-driver (0.9.2)
+    base64
+    websocket-extensions (>= 0.2.0)
+  websocket-extensions (0.3.0)
+AFTER
+replace("Gemfile.lock",
+  "websocket-driver (0.8.2) sha256=97c556b019bf3410b4961002ac501621e9322d3f8a7bc02161a09301cc4c4146",
+  "websocket-driver (0.9.2) sha256=e209b7fc987347ece48aec8ef724f6281ae8d3c540bf018f2cfb84923339f576")
+replace("Gemfile.lock",
+  "websocket-extensions (0.1.5) sha256=1c6ba63092cda343eb53fc657110c71c754c56484aad42578495227d717a8241",
+  "websocket-extensions (0.3.0) sha256=1492aabd79218294b564e67e9ee6a90abdac1a2981d35a49848bbc39754f0752")
