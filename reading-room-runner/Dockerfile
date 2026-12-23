@@ -11,7 +11,7 @@
 
 # The :latest tag lets Renovate move the digest when arc-runner publishes; a
 # build tag never changes digest, so Renovate would leave it pinned for good.
-FROM ghcr.io/alxleo/arc-runner:latest@sha256:aa328f94fb09534350260f7c07c129747611313578c02a444297c5eab30f0954 AS runner
+FROM ghcr.io/alxleo/arc-runner:latest@sha256:ffdfe813db623847fd0df29265c443913887793ac426b18c17b46be3ddd5e981 AS runner
 
 # The Qt SDKs install in their own stage, so the installer and its archives
 # never reach the image. aqt writes the install path into qmake, so they
