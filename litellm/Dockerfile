@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1.29
-FROM docker.io/litellm/litellm:v1.114.1@sha256:978a6546f3789c5632eed2416c3fd9e908632d7ce330ab9ba3d48fe1022029d6
+FROM docker.io/litellm/litellm:v1.115.0@sha256:985c86adab944dc7d8dc88ff8a1b8d325c221b196c965ab1747f29eb5a33fc07
 
 LABEL org.opencontainers.image.source="https://github.com/alxleo/docker-images"
 
