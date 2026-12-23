@@ -38,7 +38,7 @@
       "name": "mcp-brave",
       "port": 19101,
       "state": "ready",
-      "source": {"type": "npx", "package": "@brave/brave-search-mcp-server", "version": "2.1.4"},
+      "source": {"type": "npx", "package": "@brave/brave-search-mcp-server", "version": "2.2.0"},
       "secrets": [{"name": "BRAVE_API_KEY", "target": "BRAVE_API_KEY"}]
     },
     {
