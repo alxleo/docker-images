@@ -102,6 +102,17 @@
       "datasourceTemplate": "npm"
     },
     {
+      "description": "Upstream tag that the auth proxy image clones, with the image tag that follows it.",
+      "customType": "regex",
+      "managerFilePatterns": ["/^mcp-auth-proxy/(?:Dockerfile|\\.ci\\.json)$/"],
+      "matchStrings": [
+        "ARG MCP_AUTH_PROXY_VERSION=(?<currentValue>v\\S+)",
+        "\"tag\": \"(?<currentValue>v[^\"]+)\",\\s*\"build_args\": \"MCP_AUTH_PROXY_VERSION=[^\"]+\""
+      ],
+      "depNameTemplate": "sigbit/mcp-auth-proxy",
+      "datasourceTemplate": "github-releases"
+    },
+    {
       "description": "npm tools that every shared MCP image installs.",
       "customType": "regex",
       "managerFilePatterns": ["/^mcp/Dockerfile\\.(?:npm|python|slack)$/"],

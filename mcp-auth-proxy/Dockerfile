@@ -1,4 +1,4 @@
-# Upstream: sigbit/mcp-auth-proxy v2.10.2
+# Upstream: https://github.com/sigbit/mcp-auth-proxy
 #
 # Alpine final stage so shell-based entrypoint wrappers work (materializing
 # env from Docker secret files, etc.). ~5MB over distroless/static.
@@ -12,25 +12,22 @@
 ARG BUILDPLATFORM
 FROM --platform=$BUILDPLATFORM ghcr.io/alxleo/base-images/golang:1.26-bookworm AS builder
 
-# CVE-2026-33816 (pgx v5.7.6 → v5.9.2 fixed in upstream v2.10.1): bump to v2.10.2 (latest stable).
-ARG MCP_AUTH_PROXY_VERSION=v2.10.2
+ARG MCP_AUTH_PROXY_VERSION=v2.11.5
 
 WORKDIR /src
 RUN git clone --branch ${MCP_AUTH_PROXY_VERSION} --depth 1 https://github.com/sigbit/mcp-auth-proxy.git .
 
-# Upstream v2.10.2 predates these security fixes; retain its auth behavior.
-RUN go get golang.org/x/net@v0.62.0 google.golang.org/grpc@v1.85.0 \
+# Remove when upstream requires golang.org/x/net 0.64.0 or later (GO-2026-7051, GO-2026-7052).
+RUN go get golang.org/x/net@v0.65.0 \
     && go mod tidy
 
-# PATCH: issue #103's abort handling still logs expected client cancellations
-# before its custom callback runs. Remove when upstream recovery suppresses
-# http.ErrAbortHandler before logging it.
-# https://github.com/sigbit/mcp-auth-proxy/issues/103
-# Remove the conformance patch when upstream validates redirect transports at
-# registration and authorization, and sends Bearer discovery challenges on 401.
-COPY quiet-abort-handler.patch oauth-conformance.patch /tmp/
-RUN git apply /tmp/quiet-abort-handler.patch /tmp/oauth-conformance.patch \
-    && go test -count=1 ./pkg/idp ./pkg/proxy ./pkg/mcp-proxy
+# quiet-abort-handler: remove when upstream recovery returns on
+# http.ErrAbortHandler before logging (sigbit/mcp-auth-proxy#103).
+# stored-client-redirects: remove when upstream checks a stored client's
+# redirect URI at authorization, not only at registration.
+COPY quiet-abort-handler.patch stored-client-redirects.patch /tmp/
+RUN git apply /tmp/quiet-abort-handler.patch /tmp/stored-client-redirects.patch \
+    && go test -count=1 ./...
 
 # Test on the native builder once, then cross-compile the static binary for each
 # requested image platform. Running the test inside an emulated arm64 builder
