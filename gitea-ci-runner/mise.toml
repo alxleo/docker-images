@@ -14,7 +14,7 @@ npm.package_manager = "aube"
 # Two Python and Node lines: the repository's (3.13, 24) and the newest
 # supported ones (3.14, 26), exposed as python3.13/python3.14 and node24/node26.
 python = ["3.13.18", "3.14.10"]
-node = ["24.22.2", "26.13.0"]
+node = ["24.22.2", "26.15.1"]
 # The Dockerfile replaces mise's bun with the digest-pinned upstream binary and
 # fails the build if its version differs from this pin.
 bun = "1.5.0"
