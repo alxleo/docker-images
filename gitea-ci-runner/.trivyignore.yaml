@@ -32,9 +32,9 @@ vulnerabilities:
       Kubernetes client dependency.
   - id: CVE-2026-115905
     paths:
-      - opt/mise/installs/npm-axe-core-cli/4.14.0~aube~8cc4f43ddc20f7c2/node_modules/.mise/selenium-webdriver@4.47.0/node_modules/selenium-webdriver/bin/selenium-manager.cdx.json
+      - opt/mise/installs/npm-axe-core-cli/4.14.1~aube~8c891e9c9e799196/node_modules/.mise/selenium-webdriver@4.50.0/node_modules/selenium-webdriver/bin/selenium-manager.cdx.json
     statement: >-
       Rust zip: ZipStreamReader extracts by local-header names while ZipArchive
-      trusts the central directory. selenium-manager 0.4.47 (rust/src/files.rs)
+      trusts the central directory. selenium-manager 0.4.50 (rust/src/files.rs)
       inspects and extracts with ZipArchive and enclosed_name, never the stream
-      reader. @axe-core/cli 4.14.0 (latest) pins selenium-webdriver ~4.47.0.
+      reader. @axe-core/cli 4.14.1 (latest) pins selenium-webdriver ~4.50.0.

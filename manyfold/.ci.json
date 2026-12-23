@@ -1,3 +1,18 @@
 {
-  "tag": "0.156.0"
+  "tag": "0.156.0",
+  "dockle": {
+    "ignore": {
+      "CIS-DI-0009": "Upstream's runtime layer ADDs its release notes from the GitHub API, which COPY cannot fetch; our own layers use COPY."
+    },
+    "accept_files": {
+      "usr/src/app/config/database.yml": "Upstream's Rails config: every connection value, the password included, is read from the environment at runtime.",
+      "usr/src/app/config/initializers/omniauth.rb": "Upstream's initializer: one line that sets CSRF validation and holds no provider secret.",
+      "usr/src/app/vendor/bundle/ruby/3.4.0/gems/omniauth-2.4.2/lib/omniauth.rb": "The omniauth gem's library source, flagged for its filename.",
+      "usr/src/app/vendor/bundle/ruby/3.4.0/gems/devise-5.0.4/lib/devise/omniauth.rb": "The devise gem's library source, flagged for its filename.",
+      "usr/src/app/vendor/bundle/ruby/3.4.0/gems/devise_invitable-2.0.14/test/rails_app/config/initializers/secret_token.rb": "Published test fixture of the gem's dummy Rails app; Manyfold never loads it.",
+      "usr/src/app/vendor/bundle/ruby/3.4.0/gems/devise_invitable-2.0.14/test/rails_app/config/database.yml": "Published test fixture of the gem: local SQLite databases without credentials.",
+      "usr/src/app/vendor/bundle/ruby/3.4.0/gems/arel_extensions-2.5.0/test/database.yml": "Published test fixture of the gem: default logins for its own throwaway CI databases.",
+      "usr/src/app/vendor/bundle/ruby/3.4.0/bundler/gems/caber-501a9f4dba0d/spec/dummy/config/database.yml": "Published test fixture of the gem: local SQLite databases without credentials."
+    }
+  }
 }

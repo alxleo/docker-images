@@ -152,7 +152,8 @@ jobs:
           if [ -f "${IMAGE_CONTEXT}/.ci.json" ]; then
             mapfile -t per_image < <(jq -r '
               (.dockle.ignore // {} | keys[] | ("--ignore", .)),
-              (.dockle.accept_keys // {} | keys[] | ("--accept-key", .))
+              (.dockle.accept_keys // {} | keys[] | ("--accept-key", .)),
+              (.dockle.accept_files // {} | keys[] | ("-af", .))
             ' "${IMAGE_CONTEXT}/.ci.json")
           fi
           docker run --rm \
