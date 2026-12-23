@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1.29
 
 FROM ghcr.io/actions/actions-runner:2.338.2@sha256:6d0b2d80d80f143f77dcb676e50920100bbb547e39e883454d57f45ab8c31300 AS runner
-FROM ghcr.io/alxleo/gitea-ci-runner:latest@sha256:37be42b53c7d7fae16fee4fe238f4e5b879f09436bdebf049e711bf4119436b1
+FROM ghcr.io/alxleo/gitea-ci-runner:latest@sha256:1e7c0ab8a5525abc8fd6443aa26e66d5294893b6f7751197f6771e3d9ad8b240
 
 LABEL org.opencontainers.image.source="https://github.com/alxleo/docker-images" \
       org.opencontainers.image.title="Disposable ARC runner" \
