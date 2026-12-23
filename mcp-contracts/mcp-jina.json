@@ -10,7 +10,7 @@
       "name": "deduplicate_strings"
     },
     {
-      "input_schema_sha256": "sha256:88874a7977cb3f16d5d4789b01f8473d6bc298d3a08bc79f07aa604b99d9d454",
+      "input_schema_sha256": "sha256:628a02017ff72f5fe04eec910b4431a6da733679acf7b86222bde0199458fd04",
       "name": "extract_pdf"
     },
     {
@@ -22,27 +22,27 @@
       "name": "primer"
     },
     {
-      "input_schema_sha256": "sha256:115197e06b18257087ac114a2670e05c2568ad152bc5e57d489e08041e842e0f",
+      "input_schema_sha256": "sha256:5744ca419dc457068c5773b9d325df42271599ff76c1c032f8a6ed45245e030d",
       "name": "read_url"
     },
     {
-      "input_schema_sha256": "sha256:74b628b4d0884f17d5beeb82f2f4942942eee189316e13a83c38d9682fef74ff",
+      "input_schema_sha256": "sha256:b37d24fa054e1a9a5fd4df8a81e365193df3d622298f4e942279d0e16e3fbf19",
       "name": "search_arxiv"
     },
     {
-      "input_schema_sha256": "sha256:f755ce67122050fbe98754cdbf78f70c5be108de9854ae1b6a37f6709eb2a9e1",
+      "input_schema_sha256": "sha256:7ce00ed98753d593fee0330d93fc0f7305aa14dd497de5f4ad971831b36ace36",
       "name": "search_images"
     },
     {
-      "input_schema_sha256": "sha256:0278e0780947f622286174370f6abbb7b9f444a16329a92ba8e5e4aa1620358e",
+      "input_schema_sha256": "sha256:d919e820589071de115dec7610bc166bfe75a7fe5ae36ea1e08a84c9de1588ab",
       "name": "search_jina_blog"
     },
     {
-      "input_schema_sha256": "sha256:74b628b4d0884f17d5beeb82f2f4942942eee189316e13a83c38d9682fef74ff",
+      "input_schema_sha256": "sha256:b37d24fa054e1a9a5fd4df8a81e365193df3d622298f4e942279d0e16e3fbf19",
       "name": "search_ssrn"
     },
     {
-      "input_schema_sha256": "sha256:4b85096815f704d03efe10c9b605cc7f839673e312fcb744612ed624bab98e6e",
+      "input_schema_sha256": "sha256:a8f6a3ff9a9ce25ff4721a6c1c877215bf7480c41cc030198d0d5979ddc02b6c",
       "name": "search_web"
     },
     {
