@@ -1,4 +1,4 @@
 {
-  "tag": "v2.10.2",
-  "build_args": "MCP_AUTH_PROXY_VERSION=v2.10.2"
+  "tag": "v2.11.5",
+  "build_args": "MCP_AUTH_PROXY_VERSION=v2.11.5"
 }
