@@ -91,8 +91,8 @@
   {
     "name": "mcp-karakeep",
     "dockerfile": "Dockerfile.npm",
-    "build_args": "MCP_PACKAGE=@karakeep/mcp@0.34.0",
-    "tag": "0.34.0",
+    "build_args": "MCP_PACKAGE=@karakeep/mcp@0.36.0",
+    "tag": "0.36.0",
     "description": "Karakeep bookmark and note management",
     "secrets": [
       "KARAKEEP_API_KEY",

@@ -209,7 +209,7 @@
       "name": "mcp-karakeep",
       "port": 19115,
       "state": "ready",
-      "source": {"type": "npx", "package": "@karakeep/mcp", "version": "0.34.0"},
+      "source": {"type": "npx", "package": "@karakeep/mcp", "version": "0.36.0"},
       "secrets": [
         {"name": "KARAKEEP_API_KEY", "target": "KARAKEEP_API_KEY"},
         {"name": "KARAKEEP_ADDR", "target": "KARAKEEP_ADDR"}
