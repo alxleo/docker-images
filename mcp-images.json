@@ -29,8 +29,8 @@
   {
     "name": "mcp-searxng",
     "dockerfile": "Dockerfile.npm",
-    "build_args": "MCP_PACKAGE=mcp-searxng@2.9.0",
-    "tag": "2.9.0",
+    "build_args": "MCP_PACKAGE=mcp-searxng@2.15.0",
+    "tag": "2.15.0",
     "description": "Self-hosted metasearch via SearXNG",
     "contract": "mcp-contracts/mcp-searxng.json"
   },
