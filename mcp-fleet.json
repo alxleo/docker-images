@@ -71,7 +71,7 @@
       "source": {
         "type": "npx",
         "package": "@modelcontextprotocol/server-sequential-thinking",
-        "version": "2.0.0"
+        "version": "2.2.2"
       },
       "contract": "mcp-contracts/mcp-sequential-thinking.json",
       "allow_tools": ["sequentialthinking"]
