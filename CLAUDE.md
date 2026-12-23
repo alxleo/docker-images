@@ -138,6 +138,8 @@ Header comment: upstream repo, issue link, what's fixed, when to remove.
 
 Edit `mcp-images.json` to add/update. Fields: `name`, `dockerfile`, `build_args`, `tag` (required); `description`, `secrets`, `contract`, `test_commands`, `smoke_env` (optional).
 
+Renovate updates the versions here and in `mcp-fleet.json` together, through `customManagers` in `renovate.json`. Keep `tag` directly after `build_args`, and give a new fleet `oci` image from this repository its own entry there. CI does not build these images on Renovate's PRs, so test the update on a maintainer's branch.
+
 `mcp-defaults.json` has runtime defaults (`health_path`, `health_port`, `mcp_endpoint`). Downstream repos read these.
 
 ### Testing locally
