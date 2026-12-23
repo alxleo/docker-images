@@ -133,7 +133,7 @@
       "port": 19111,
       "state": "legacy-wrapper",
       "remove_when": "the Git dependency is represented by a locked Python project",
-      "source": {"type": "oci", "image": "ghcr.io/alxleo/mcp-youtube:0.8.3", "target_port": 29111},
+      "source": {"type": "oci", "image": "ghcr.io/alxleo/mcp-youtube:0.8.5", "target_port": 29111},
       "environment": [{"name": "MCP_PORT", "value": "29111"}],
       "contract": "mcp-contracts/mcp-youtube.json",
       "allow_tools": ["get_available_languages", "get_timed_transcript", "get_transcript", "get_video_info"]
