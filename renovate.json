@@ -121,6 +121,19 @@
       ]
     },
     {
+      "description": "Run ARC tests on published base digests and let GitHub merge after required checks and review.",
+      "matchManagers": ["dockerfile"],
+      "matchFileNames": ["arc-runner/Dockerfile"],
+      "matchPackageNames": ["ghcr.io/alxleo/gitea-ci-runner"],
+      "matchCurrentValue": "latest",
+      "matchUpdateTypes": ["digest"],
+      "draftPR": false,
+      "automerge": true,
+      "automergeType": "pr",
+      "platformAutomerge": true,
+      "ignoreTests": false
+    },
+    {
       "matchManagers": ["pip_requirements"],
       "matchFileNames": ["openbb-mcp/requirements.txt"],
       "matchPackageNames": ["openbb-*"],
