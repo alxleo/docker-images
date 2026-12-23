@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
 from pathlib import Path
-from typing import Literal
+from typing import Literal, NoReturn
 
 import httpx2
 import uvicorn
@@ -44,6 +44,12 @@ LOGIN_ENDPOINTS = {
     "exa": "https://mcp.exa.ai/mcp?login&tools=web_search_exa",
     "tavily": "https://mcp.tavily.com/mcp",
     "firecrawl": "https://mcp.firecrawl.dev/v2/mcp-oauth",
+}
+# A refresh token goes only to the authorization server its provider publishes.
+ISSUERS = {
+    "exa": "https://auth.exa.ai",
+    "tavily": "https://mcp.tavily.com/",
+    "firecrawl": "https://www.firecrawl.dev",
 }
 QUOTA_CODES = frozenset({"daily_cap_reached", "quota_exceeded", "insufficient_credits", "credit_limit_exceeded"})
 QUOTA = re.compile(
@@ -247,6 +253,7 @@ class OAuthStore:
         digest = account_fingerprint(account)[:16]
         self.path = Path(os.environ.get("SEARCH_STATE_DIR", "/data")) / f"{account.name}-{digest}.json"
         self.seed = seed
+        self.issuer = ISSUERS[account.provider]
 
     async def get_tokens(self) -> OAuthToken:
         if self.path.exists():
@@ -259,6 +266,12 @@ class OAuthStore:
                 "expires_at": self.seed.expiresAt.timestamp(),
             }
         value["expires_in"] = max(0, int(value.pop("expires_at") - time.time()))
+        # The SDK sends a restored token whatever its age, and Exa does not answer 401 to every stale one.
+        if value["expires_in"] == 0:
+            value["access_token"] = ""
+        # The SDK refreshes only bound tokens; seeds and files from SDK 2.3 have no binding.
+        value.setdefault("bound_issuer", self.issuer)
+        value.setdefault("bound_client_id", self.seed.clientId)
         return OAuthToken.model_validate(value)
 
     async def set_tokens(self, tokens: OAuthToken) -> None:
@@ -282,7 +295,7 @@ class OAuthStore:
             raise AccountReconnectRequired("Reconnect this account using a public OAuth client")
 
 
-async def reconnect_required(_url: str) -> None:
+async def reconnect_required(*_url: str) -> NoReturn:
     raise AccountReconnectRequired("The shared account requires OAuth reconnection")
 
 
@@ -304,6 +317,8 @@ async def call_provider(slot: Slot, arguments: dict[str, object]) -> CallToolRes
             ),
             storage=OAuthStore(slot.credential),
             redirect_handler=reconnect_required,
+            # Without one, the SDK raises its own error before it calls the redirect handler.
+            callback_handler=reconnect_required,
         )
 
     async def response_hook(response: httpx2.Response) -> None:
