@@ -9,4 +9,5 @@ RUN unzip -q /plugin.zip -d /plugin && chmod -R a+rX /plugin
 FROM ghcr.io/alxleo/base-images/alpine:3.23
 LABEL org.opencontainers.image.source=https://github.com/alxleo/docker-images
 COPY --from=unpack /plugin /plugin
-USER nobody
+# user-has-group:exempt=65534 -- Alpine ships nobody at this UID and GID.
+USER 65534:65534
