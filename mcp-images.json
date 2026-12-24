@@ -49,8 +49,8 @@
   {
     "name": "mcp-jira",
     "dockerfile": "Dockerfile.npm",
-    "build_args": "MCP_PACKAGE=@aashari/mcp-server-atlassian-jira@3.3.0",
-    "tag": "3.3.0",
+    "build_args": "MCP_PACKAGE=@aashari/mcp-server-atlassian-jira@3.3.1",
+    "tag": "3.3.1",
     "description": "Atlassian Jira issues and project search",
     "secrets": [
       "ATLASSIAN_API_TOKEN",
