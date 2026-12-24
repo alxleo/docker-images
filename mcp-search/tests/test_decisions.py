@@ -155,3 +155,12 @@ def test_parallel_gets_its_actual_mcp_schema():
         "objective": "objective",
         "search_queries": ["query"],
     }
+
+
+def test_text_over_a_providers_limit_is_shortened_not_rejected():
+    query, objective = ("word " * 400).strip(), "x" * 5000
+    assert len(server.arguments_for("keenable", query, objective, 1)["objective"]) == 1000
+    assert len(server.arguments_for("exa", query, objective, 1)["objective"]) == 4096
+    assert len(server.arguments_for("brave", query, objective, 1)["q"].split()) == 75
+    assert len(server.arguments_for("brave", "x" * 2000, objective, 1)["q"]) == 600
+    assert server.arguments_for("parallel", query, objective, 1)["objective"] == objective

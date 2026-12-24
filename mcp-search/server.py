@@ -161,14 +161,15 @@ def make_slots(accounts: list[Account]) -> list[Slot]:
 
 
 def arguments_for(provider: Provider, query: str, objective: str, max_results: int) -> dict[str, object]:
+    # A provider rejects text over its own limit, and that error ends the search, so shorten it here.
     if provider == "keenable":
-        return {"query": query, "objective": objective, "max_results": max_results}
+        return {"query": query, "objective": objective[:1000], "max_results": max_results}
     if provider == "brave":
-        return {"q": query, "count": max_results}
+        return {"q": " ".join(query.split()[:75])[:600], "count": max_results}
     if provider == "parallel":
         return {"objective": objective, "search_queries": [query]}
     if provider == "exa":
-        return {"query": query, "objective": objective, "numResults": max_results}
+        return {"query": query, "objective": objective[:4096], "numResults": max_results}
     if provider == "tavily":
         return {"query": query, "max_results": max_results, "search_depth": "basic"}
     return {"query": query, "objective": objective, "limit": max_results, "domainTools": False}
