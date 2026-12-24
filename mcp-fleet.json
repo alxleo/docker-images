@@ -106,7 +106,7 @@
       "source": {
         "type": "npx",
         "package": "@aashari/mcp-server-atlassian-confluence",
-        "version": "3.3.0"
+        "version": "3.3.1"
       },
       "secrets": [
         {"name": "ATLASSIAN_API_TOKEN", "target": "ATLASSIAN_API_TOKEN"},
