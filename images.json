@@ -20,6 +20,7 @@
     "transmute",
     "manyfold",
     "mcp-search",
-    "open-terminal-opencode"
+    "open-terminal-opencode",
+    "jellyfin-sso"
   ]
 }

@@ -120,6 +120,16 @@
         "\\s(?<depName>mcp-proxy|mcp-filter|minimatch|@modelcontextprotocol/sdk)@(?<currentValue>[0-9][^\\s\"]*)"
       ],
       "datasourceTemplate": "npm"
+    },
+    {
+      "description": "Jellyfin sign-in plugin release, moved together with its checksum.",
+      "customType": "regex",
+      "managerFilePatterns": ["/^jellyfin-sso/Dockerfile$/"],
+      "matchStrings": [
+        "ADD --checksum=sha256:(?<currentDigest>[a-f0-9]{64}) https://github\\.com/(?<depName>be-nj/jellyfin-sso)/releases/download/(?<currentValue>v[0-9.]+)/jellyfin-sso_[0-9.]+\\.zip"
+      ],
+      "datasourceTemplate": "github-release-attachments",
+      "autoReplaceStringTemplate": "ADD --checksum=sha256:{{{newDigest}}} https://github.com/{{{depName}}}/releases/download/{{{newValue}}}/jellyfin-sso_{{{replace '^v' '' newValue}}}.0.zip"
     }
   ],
   "packageRules": [
