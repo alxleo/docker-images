@@ -124,12 +124,42 @@
     {
       "description": "Jellyfin sign-in plugin release, moved together with its checksum.",
       "customType": "regex",
-      "managerFilePatterns": ["/^jellyfin-sso/Dockerfile$/"],
+      "managerFilePatterns": ["/^jellyfin-plugins/Dockerfile$/"],
       "matchStrings": [
         "ADD --checksum=sha256:(?<currentDigest>[a-f0-9]{64}) https://github\\.com/(?<depName>be-nj/jellyfin-sso)/releases/download/(?<currentValue>v[0-9.]+)/jellyfin-sso_[0-9.]+\\.zip"
       ],
       "datasourceTemplate": "github-release-attachments",
       "autoReplaceStringTemplate": "ADD --checksum=sha256:{{{newDigest}}} https://github.com/{{{depName}}}/releases/download/{{{newValue}}}/jellyfin-sso_{{{replace '^v' '' newValue}}}.0.zip"
+    },
+    {
+      "description": "Jellyfin intro database plugin release, moved together with its checksum.",
+      "customType": "regex",
+      "managerFilePatterns": ["/^jellyfin-plugins/Dockerfile$/"],
+      "matchStrings": [
+        "ADD --checksum=sha256:(?<currentDigest>[a-f0-9]{64}) https://github\\.com/(?<depName>TheIntroDB/jellyfin-plugin)/releases/download/(?<currentValue>v[0-9.]+)/theintrodb_[0-9.]+\\.zip"
+      ],
+      "datasourceTemplate": "github-release-attachments",
+      "autoReplaceStringTemplate": "ADD --checksum=sha256:{{{newDigest}}} https://github.com/{{{depName}}}/releases/download/{{{newValue}}}/theintrodb_{{{replace '^v' '' newValue}}}.zip"
+    },
+    {
+      "description": "Jellyfin's own chapter plugin release, moved together with its checksum.",
+      "customType": "regex",
+      "managerFilePatterns": ["/^jellyfin-plugins/Dockerfile$/"],
+      "matchStrings": [
+        "ADD --checksum=sha256:(?<currentDigest>[a-f0-9]{64}) https://github\\.com/(?<depName>jellyfin/jellyfin-plugin-chapter-segments)/releases/download/(?<currentValue>v[0-9.]+)/chapter-segments-provider_[0-9.]+\\.zip"
+      ],
+      "datasourceTemplate": "github-release-attachments",
+      "autoReplaceStringTemplate": "ADD --checksum=sha256:{{{newDigest}}} https://github.com/{{{depName}}}/releases/download/{{{newValue}}}/chapter-segments-provider_{{{replace '^v' '' newValue}}}.0.0.0.zip"
+    },
+    {
+      "description": "Jellyfin's own subtitle plugin release, moved together with its checksum.",
+      "customType": "regex",
+      "managerFilePatterns": ["/^jellyfin-plugins/Dockerfile$/"],
+      "matchStrings": [
+        "ADD --checksum=sha256:(?<currentDigest>[a-f0-9]{64}) https://github\\.com/(?<depName>jellyfin/jellyfin-plugin-opensubtitles)/releases/download/(?<currentValue>v[0-9.]+)/open-subtitles_[0-9.]+\\.zip"
+      ],
+      "datasourceTemplate": "github-release-attachments",
+      "autoReplaceStringTemplate": "ADD --checksum=sha256:{{{newDigest}}} https://github.com/{{{depName}}}/releases/download/{{{newValue}}}/open-subtitles_{{{replace '^v' '' newValue}}}.0.0.0.zip"
     }
   ],
   "packageRules": [
