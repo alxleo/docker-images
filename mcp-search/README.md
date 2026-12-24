@@ -1,7 +1,7 @@
 # Automatic free search
 
 Providers take turns. Each search starts with the next provider and moves on when
-that one has no allowance left.
+that one has no allowance left or fails.
 
 | Turn | Free search pool |
 | --- | --- |
@@ -18,8 +18,8 @@ that one has no allowance left.
 | Provider quota error, including an MCP error inside HTTP 200 | Try the next account/provider and report the attempts |
 | HTTP 429 / rate-limit error | Cool down that slot, honoring `Retry-After` |
 | Rejected account key / OAuth reconnection needed | Skip that account temporarily; keep the shared pool usable |
-| Other errors | Return an error; do not silently change the request |
-| All slots unavailable | MCP tool error with the attempted slots |
+| Any other failure | Send the same request to the next account/provider and report the attempt as `failed`, without a cooldown or the provider's own text |
+| No slot answers | MCP tool error with the attempted slots |
 
 `SEARCH_ACCOUNTS_FILE` is a secret JSON array, read on each search so the native
 secret owner can add, rotate or remove accounts without restarting the service.
