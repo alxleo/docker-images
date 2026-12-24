@@ -102,6 +102,7 @@ def test_same_key_does_not_manufacture_another_allowance():
 def test_each_contributed_account_is_followed_by_the_anonymous_provider():
     accounts = server.accounts_from_json(json.dumps([account("one"), account("two", "test-two")]))
     assert [(s.provider, s.name) for s in server.make_slots(accounts)] == [
+        ("keenable", "anonymous"),
         ("parallel", "anonymous"),
         ("exa", "one"),
         ("exa", "two"),
@@ -109,6 +110,23 @@ def test_each_contributed_account_is_followed_by_the_anonymous_provider():
         ("tavily", "anonymous"),
         ("firecrawl", "anonymous"),
     ]
+
+
+def test_searches_take_turns_and_a_preference_does_not_use_one_up():
+    pool = server.SearchPool(server.accounts_from_json(json.dumps([account("own")])))
+
+    def first(preferred=None):
+        slot = pool.rotation(preferred)[0]
+        return slot.provider, slot.name
+
+    assert [first() for _ in range(3)] == [("keenable", "anonymous"), ("parallel", "anonymous"), ("exa", "own")]
+    assert first("firecrawl") == ("firecrawl", "anonymous")
+    assert [first() for _ in range(3)] == [
+        ("tavily", "anonymous"),
+        ("firecrawl", "anonymous"),
+        ("keenable", "anonymous"),
+    ]
+    assert len(pool.rotation("brave")) == len(pool.slots)
 
 
 def test_paid_or_unspecified_account_plans_are_rejected():

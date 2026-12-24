@@ -174,3 +174,42 @@ def test_http_status_still_selects_a_backup(connect, status, headers, expected, 
     with pytest.raises(BaseException) as caught:
         asyncio.run(server.call_provider(server.Slot("exa", "keyed", account), {"query": "q"}))
     assert server.exception_failure(caught.value) == expected
+
+
+def brave_slot():
+    value = {"name": "own", "provider": "brave", "billing_mode": "free", "api_key": "test-key"}
+    return server.Slot("brave", "own", server.Account.model_validate(value))
+
+
+def test_brave_sends_its_key_and_returns_only_result_fields(connect):
+    seen = []
+
+    def handler(request):
+        seen.append(request)
+        hit = {"title": "T", "url": "https://example.com", "description": "D", "profile": {"img": "x"}}
+        return httpx2.Response(200, json={"web": {"results": [hit]}})
+
+    connect(handler)
+    result = asyncio.run(server.call_provider(brave_slot(), server.arguments_for("brave", "a & b", "", 3)))
+
+    assert seen[0].headers["x-subscription-token"] == "test-key"
+    assert dict(seen[0].url.params) == {"q": "a & b", "count": "3"}
+    assert result.structured_content == {
+        "results": [{"title": "T", "url": "https://example.com", "description": "D", "age": None}]
+    }
+
+
+@pytest.mark.parametrize(
+    ("status", "code", "expected"),
+    [
+        (422, "SUBSCRIPTION_TOKEN_INVALID", ("reconnect_required", 300)),
+        (422, "VALIDATION", None),
+        (402, "", ("quota_exhausted", 3600)),
+        (429, "RATE_LIMITED", ("rate_limited", 60)),
+    ],
+)
+def test_brave_failures_select_a_backup_only_when_the_account_is_the_cause(connect, status, code, expected):
+    connect(lambda _request: httpx2.Response(status, json={"error": {"code": code}}))
+    with pytest.raises(Exception) as caught:
+        asyncio.run(server.call_provider(brave_slot(), {"q": "q"}))
+    assert server.exception_failure(caught.value) == expected

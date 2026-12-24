@@ -1,15 +1,20 @@
 # Automatic free search
 
-| Priority | Free search pool |
+Providers take turns. Each search starts with the next provider and moves on when
+that one has no allowance left.
+
+| Turn | Free search pool |
 | --- | --- |
-| 1 | Parallel anonymous |
-| 2 | Exa contributed accounts, then anonymous |
-| 3 | Tavily contributed accounts, then anonymous |
-| 4 | Firecrawl contributed accounts, then anonymous |
+| 1 | Keenable contributed accounts, then anonymous |
+| 2 | Parallel contributed accounts, then anonymous |
+| 3 | Exa contributed accounts, then anonymous |
+| 4 | Tavily contributed accounts, then anonymous |
+| 5 | Brave contributed accounts only |
+| 6 | Firecrawl contributed accounts, then anonymous |
 
 | Input | Behavior |
 | --- | --- |
-| `query`, optional `objective`, `max_results`, `preferred_provider` | One read-only search; optionally prefer a provider before the default order; result count is passed where supported |
+| `query`, optional `objective`, `max_results`, `preferred_provider` | One read-only search; a preferred provider goes first without using up a turn; result count is passed where supported |
 | Provider quota error, including an MCP error inside HTTP 200 | Try the next account/provider and report the attempts |
 | HTTP 429 / rate-limit error | Cool down that slot, honoring `Retry-After` |
 | Rejected account key / OAuth reconnection needed | Skip that account temporarily; keep the shared pool usable |
@@ -24,13 +29,15 @@ entry contributes an account to **one shared pool**. Duplicate API keys/tokens
 are deduplicated. People must contribute accounts voluntarily, with the provider
 on its free plan and paid overage/automatic top-ups disabled. `billing_mode`
 must be `free`; this declaration does not change the provider's billing settings.
+Follow each provider's account rules. Brave's API terms forbid creating extra
+accounts to get around its limits.
 
 | Account fields | Required value |
 | --- | --- |
 | `name` | Unique lower-case account label |
-| `provider` | `exa`, `tavily` or `firecrawl` |
+| `provider` | `keenable`, `parallel`, `exa`, `tavily`, `brave` or `firecrawl` |
 | `billing_mode` | `free` |
-| `api_key` **or** `oauth` | API key, or the native MCPJam `oauth login --credentials-out` export from a public OAuth client |
+| `api_key` **or** `oauth` | API key, or, for Exa, Tavily and Firecrawl, the native MCPJam `oauth login --credentials-out` export from a public OAuth client |
 
 For OAuth, use the provider's official MCP endpoint: Exa's `/mcp?login`, Tavily's
 `/mcp`, or Firecrawl's `/v2/mcp-oauth`. The public-client export needs `serverUrl`,
