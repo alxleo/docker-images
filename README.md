@@ -17,7 +17,7 @@ Auto-discovered from `*/Dockerfile`. Per-image config in optional `.ci.json` fil
 | `mcp-openbb` | OpenBB native Streamable HTTP MCP with SEC, FRED, ECB, IMF, CBOE, Nasdaq, BLS, Federal Reserve, and Yahoo Finance extensions | OpenBB ships a native image with the same policy controls |
 | `transmute` | Transmute app runtime with household quality and retention defaults | Never (custom application) |
 | `open-terminal-opencode` | Upstream Open Terminal OpenShift image with the pinned OpenCode CLI for native ACP | An upstream Open Terminal OpenShift image includes OpenCode |
-| `jellyfin-sso` | Checksum-pinned Jellyfin single sign-on plugin that an init container copies into place | Upstream publishes the plugin as an image |
+| `jellyfin-plugins` | Checksum-pinned Jellyfin plugins for sign-in, skip intro and subtitles that an init container copies into place | The upstreams publish their plugins as images |
 
 ## Retired Images
 
@@ -27,6 +27,7 @@ images receive no new builds or security updates.
 | Image | Replacement |
 |-------|-------------|
 | `reading-room-runner` | Use the common `arc-runner` image. |
+| `jellyfin-sso` | Use `jellyfin-plugins`, which holds the same plugin under `/plugins/sso`. |
 | `bookorbit-mcp` | The upstream Docker Hub image supports amd64 and arm64 from v0.6.3. Set `BOOKORBIT_READ_ONLY=true` to retain read-only mode. |
 | `caddy-cloudflare` | The routing tests use stock Caddy. Deployments that use plugins need their own module build. |
 | `docs-hub` | Service retired. |
