@@ -69,17 +69,16 @@ def test_structured_tool_error_is_classified_with_http_200():
     assert server.result_failure(result) == ("quota_exhausted", 3600)
 
 
-def test_real_tavily_daily_cap_notice_even_without_mcp_error_flag():
-    notice = {
-        "code": "daily_cap_reached",
-        "message": "You reached the daily keyless Tavily limit.",
-        "retry_after_seconds": 1005,
-        "window": "day",
-    }
+@pytest.mark.parametrize(
+    ("code", "expected"),
+    [("daily_cap_reached", "quota_exhausted"), ("ip_rate_limit_exceeded", "rate_limited")],
+)
+def test_real_tavily_limit_notices_even_without_mcp_error_flag(code, expected):
+    notice = {"code": code, "message": "Too many keyless requests.", "retry_after_seconds": 1005}
     structured = CallToolResult(content=[], structured_content=notice)
     text_only = CallToolResult(content=[TextContent(type="text", text=json.dumps(notice))])
-    assert server.result_failure(structured) == ("quota_exhausted", 1005)
-    assert server.result_failure(text_only) == ("quota_exhausted", 1005)
+    assert server.result_failure(structured) == (expected, 1005)
+    assert server.result_failure(text_only) == (expected, 1005)
 
 
 def test_retry_after_supports_seconds_and_http_dates():

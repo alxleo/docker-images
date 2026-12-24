@@ -216,9 +216,13 @@ def result_failure(result: CallToolResult) -> tuple[str, float] | None:
     failed = result.is_error or isinstance(structured, dict) and structured.get("success") is False
     message = " ".join(getattr(c, "text", "") for c in result.content)
     if isinstance(structured, dict):
-        if structured.get("code") in QUOTA_CODES:
-            seconds = retry_seconds(str(structured.get("retry_after_seconds", ""))) or 3600
-            return "quota_exhausted", seconds
+        # Tavily reports a limit as an ordinary result, with no error flag.
+        code = str(structured.get("code", ""))
+        seconds = retry_seconds(str(structured.get("retry_after_seconds", "")))
+        if code in QUOTA_CODES:
+            return "quota_exhausted", seconds or 3600
+        if RATE.search(code):
+            return "rate_limited", seconds or 60
         message += " " + json.dumps(structured.get("error", ""))
     return quota_failure(None, message, is_error=bool(failed))
 
