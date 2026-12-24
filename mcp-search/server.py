@@ -58,7 +58,8 @@ QUOTA_CODES = frozenset({"daily_cap_reached", "quota_exceeded", "insufficient_cr
 QUOTA = re.compile(
     r"quota.{0,35}(?:exceed|exhaust|reach)|(?:exceed|exhaust|reach).{0,35}quota"
     r"|insufficient.{0,15}credits|credits?.{0,25}(?:exhaust|deplet|insufficient)"
-    r"|usage limit|credit limit|payment required",
+    r"|usage limit|credit limit|payment required"
+    r"|(?:hourly|daily|weekly|monthly).{0,10}(?:limit|cap)",
     re.IGNORECASE,
 )
 RATE = re.compile(r"rate.?limit|too many requests", re.IGNORECASE)
@@ -223,8 +224,10 @@ def result_failure(result: CallToolResult) -> tuple[str, float] | None:
             return "quota_exhausted", seconds or 3600
         if RATE.search(code):
             return "rate_limited", seconds or 60
+        if code and "results" not in structured:
+            return ("quota_exhausted", seconds) if seconds else ("failed", 0)
         message += " " + json.dumps(structured.get("error", ""))
-    return quota_failure(None, message, is_error=bool(failed))
+    return quota_failure(None, message, is_error=bool(failed)) or (("failed", 0) if failed else None)
 
 
 def exception_failure(exc: BaseException) -> tuple[str, float] | None:
@@ -409,23 +412,14 @@ class SearchPool:
                     if slot.until > time.monotonic():
                         attempts.append({"provider": slot.provider, "account": slot.name, "status": "cooldown"})
                         continue
+                    # An unrecognised failure sets no cooldown: the caller's own input may be the cause.
                     try:
                         result = await call_provider(slot, arguments_for(slot.provider, query, objective, max_results))
                     except Exception as exc:  # noqa: BLE001 - the SDK groups exceptions from several transports
-                        failure = exception_failure(exc)
-                        if failure is None:
-                            raise ValueError(
-                                f"{slot.provider} search failed; no quota exhaustion was confirmed"
-                            ) from None
+                        failure = exception_failure(exc) or ("failed", 0)
                     else:
                         failure = result_failure(result)
                         if failure is None:
-                            if (
-                                result.is_error
-                                or isinstance(result.structured_content, dict)
-                                and result.structured_content.get("success") is False
-                            ):
-                                raise ValueError(f"{slot.provider} returned a search error unrelated to quota")
                             return {
                                 "provider": slot.provider,
                                 "account": slot.name,
@@ -443,7 +437,7 @@ class SearchPool:
                             "retry_after_seconds": cooldown,
                         }
                     )
-        return {"error": "All free search allowances are currently unavailable", "attempts": attempts}
+        return {"error": "No free search provider could answer", "attempts": attempts}
 
 
 def configured_pool() -> SearchPool:

@@ -1,5 +1,6 @@
 """Search policy decisions, without imitating any transport or provider."""
 
+import asyncio
 import importlib.util
 import json
 import sys
@@ -79,6 +80,48 @@ def test_real_tavily_limit_notices_even_without_mcp_error_flag(code, expected):
     text_only = CallToolResult(content=[TextContent(type="text", text=json.dumps(notice))])
     assert server.result_failure(structured) == (expected, 1005)
     assert server.result_failure(text_only) == (expected, 1005)
+
+
+def notice(**fields):
+    return CallToolResult(content=[TextContent(type="text", text=json.dumps(fields))], structured_content=fields)
+
+
+@pytest.mark.parametrize(
+    ("first", "status", "cooldown"),
+    [
+        (notice(code="monthly_cap_reached", message="NOTICE", retry_after_seconds=900), "quota_exhausted", 900),
+        (notice(code="something_new", message="NOTICE"), "failed", 0),
+        (
+            CallToolResult(
+                content=[
+                    TextContent(type="text", text="NOTICE daily limit without an account was reached. Stop here.")
+                ],
+                is_error=True,
+            ),
+            "quota_exhausted",
+            3600,
+        ),
+        (CallToolResult(content=[TextContent(type="text", text="NOTICE")], is_error=True), "failed", 0),
+        (TimeoutError("NOTICE"), "failed", 0),
+    ],
+)
+def test_any_failure_goes_to_the_next_provider_without_its_text(monkeypatch, first, status, cooldown):
+    answer = CallToolResult(content=[TextContent(type="text", text="https://example.com")])
+    replies = [first, answer]
+
+    async def call(_slot, _arguments):
+        reply = replies.pop(0)
+        if isinstance(reply, Exception):
+            raise reply
+        return reply
+
+    monkeypatch.setattr(server, "call_provider", call)
+    result = asyncio.run(server.SearchPool([]).search("query", "query", 1))
+    assert (result["provider"], result["content"][0]["text"]) == ("parallel", "https://example.com")
+    assert [(a["provider"], a["status"], a["retry_after_seconds"]) for a in result["attempts"]] == [
+        ("keenable", status, cooldown)
+    ]
+    assert "NOTICE" not in json.dumps(result)
 
 
 def test_retry_after_supports_seconds_and_http_dates():
