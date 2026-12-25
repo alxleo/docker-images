@@ -169,11 +169,89 @@ def test_http_status_still_selects_a_backup(connect, status, headers, expected, 
 
     connect(handler)
     account = server.Account.model_validate(
-        {"name": "keyed", "provider": "exa", "billing_mode": "free", "api_key": "test-key"}
+        {"name": "keyed", "provider": "parallel", "billing_mode": "free", "api_key": "test-key"}
     )
     with pytest.raises(BaseException) as caught:
-        asyncio.run(server.call_provider(server.Slot("exa", "keyed", account), {"query": "q"}))
+        asyncio.run(server.call_provider(server.Slot("parallel", "keyed", account), {"objective": "q"}))
     assert server.exception_failure(caught.value) == expected
+
+
+@pytest.fixture
+def ask(monkeypatch, tmp_path):
+    """Ask the metasearch route, with two people's keys mounted for each direct provider."""
+    # Kubernetes mounts each key as a link into a hidden directory.
+    (tmp_path / "..data").mkdir()
+    keys = {f"{provider}_{n}": f"{provider}-key-{n}\n" for provider in server.DIRECT_URLS for n in (1, 2)}
+    for name, key in (keys | {"tavily_3": "\n"}).items():
+        (tmp_path / "..data" / name).write_text(key)
+        (tmp_path / name).symlink_to(tmp_path / "..data" / name)
+    monkeypatch.setenv("SEARCH_KEYS_DIR", str(tmp_path))
+    monkeypatch.setattr(server, "pool", None)
+
+    def get(query_string: str):
+        scope = {"type": "http", "method": "GET", "path": "/search", "headers": []}
+        request = server.Request(scope | {"query_string": query_string.encode()})
+        response = asyncio.run(server.search_one_provider(request))
+        return response.status_code, json.loads(response.body)
+
+    return get
+
+
+def test_second_account_takes_over_when_the_first_is_used_up(connect, ask):
+    used_up, asked = {"tavily-key-1"}, []
+
+    def handler(request):
+        asked.append(key := request.headers["authorization"].removeprefix("Bearer "))
+        if key in used_up:
+            return httpx2.Response(432, json={"detail": {"error": "This request exceeds your plan's set usage limit."}})
+        return httpx2.Response(200, json={"results": [{"title": "T", "url": "https://example.com", "content": "C"}]})
+
+    connect(handler)
+    found = {"title": "T", "url": "https://example.com", "content": "C", "published": None}
+    assert ask("provider=tavily&q=a") == (200, {"results": [found]})
+    assert ask("provider=tavily&q=b") == (200, {"results": [found]})
+    assert asked == ["tavily-key-1", "tavily-key-2", "tavily-key-2"]
+
+    used_up.add("tavily-key-2")
+    status, body = ask("provider=tavily&q=c")
+    assert status == 503
+    assert {attempt["provider"] for attempt in body["attempts"]} == {"tavily"}
+
+
+def test_direct_requests_carry_only_what_each_provider_accepts(connect, ask):
+    sent = {}
+
+    def handler(request):
+        sent[request.url.host] = json.loads(request.content)
+        hit = {"title": None, "url": "https://example.com", "highlights": ["one", "two"], "publishedDate": "2004-05-06"}
+        return httpx2.Response(200, json={"results": [hit]})
+
+    connect(handler)
+    status, body = ask("provider=exa&q=%22a%22+%C3%A9&time_range=week")
+    ask("provider=tavily&q=%22a%22&time_range=week")
+
+    assert (status, body["results"]) == (
+        200,
+        [
+            {
+                "title": "https://example.com",
+                "url": "https://example.com",
+                "content": "one two",
+                "published": "2004-05-06",
+            }
+        ],
+    )
+    exa = sent["api.exa.ai"]
+    # The parameters Exa documents for `lite`; it refuses the request if there is any other.
+    assert exa.keys() == {"query", "objective", "numResults", "type", "contents", "startPublishedDate"}
+    assert (exa["query"], exa["type"]) == ('"a" é', "lite")
+    assert sent["api.tavily.com"] == {"query": '"a"', "max_results": 10, "search_depth": "basic", "time_range": "week"}
+
+
+@pytest.mark.parametrize("asked", ["provider=tavily", "provider=brave&q=a", "provider=exa&q=a&time_range=decade"])
+def test_a_request_the_route_cannot_answer_reaches_no_provider(connect, ask, asked):
+    connect(lambda _request: pytest.fail("a provider was asked"))
+    assert ask(asked)[0] == 400
 
 
 def brave_slot():

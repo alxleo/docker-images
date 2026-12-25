@@ -10,8 +10,9 @@ import os
 import re
 import time
 from builtins import BaseExceptionGroup
+from contextlib import nullcontext
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from email.utils import parsedate_to_datetime
 from pathlib import Path
 from typing import Literal, NoReturn
@@ -28,14 +29,17 @@ from mcp.types import CallToolResult, TextContent
 from pydantic import AnyUrl, BaseModel, ConfigDict, Field, SecretStr, model_validator
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
-from starlette.responses import PlainTextResponse
+from starlette.responses import JSONResponse, PlainTextResponse
 
 from mcp import ClientSession
 
 Provider = Literal["keenable", "parallel", "exa", "tavily", "brave", "firecrawl"]
+DAYS = {"day": 1, "week": 7, "month": 30, "year": 365}
 ORDER: tuple[Provider, ...] = ("keenable", "parallel", "exa", "tavily", "brave", "firecrawl")
 # Brave hosts no MCP and has no anonymous tier.
 BRAVE_URL = "https://api.search.brave.com/res/v1/web/search"
+# With an API key, these answer in one request instead of an MCP session, as plain results.
+DIRECT_URLS = {"exa": "https://api.exa.ai/search", "tavily": "https://api.tavily.com/search"}
 ENDPOINTS = {
     "keenable": ("https://api.keenable.ai/mcp", "search_web_pages"),
     "parallel": ("https://mcp.parallel.ai/mcp?tools=web_search", "web_search"),
@@ -108,11 +112,23 @@ class Account(BaseModel):
         return self
 
 
-def accounts_from_json(value: str) -> list[Account]:
+def accounts_from_keys(directory: str | None) -> list[Account]:
+    """One free account per file, named for its provider like `tavily_1` and holding only its API key."""
+    files = sorted(Path(directory).iterdir()) if directory and Path(directory).is_dir() else []
+    named = [(file, file.name.partition("_")[0]) for file in files]
+    keys = [(file.name, provider, file.read_text().strip()) for file, provider in named if provider in ORDER]
+    return [
+        Account.model_validate({"name": name, "provider": provider, "billing_mode": "free", "api_key": key})
+        for name, provider, key in keys
+        if key
+    ]
+
+
+def accounts_from_json(value: str, keyed: list[Account] | None = None) -> list[Account]:
     raw = json.loads(value)
     if not isinstance(raw, list) or len(raw) > 32:
         raise ValueError("The shared pool must contain at most 32 free accounts")
-    accounts = [Account.model_validate(item) for item in raw]
+    accounts = [Account.model_validate(item) for item in raw] + (keyed or [])
     if len({a.name for a in accounts}) != len(accounts):
         raise ValueError("Shared account names must be unique")
     seen: set[tuple[str, str]] = set()
@@ -138,6 +154,10 @@ class Slot:
     credential: Account | None = field(default=None, repr=False)
     until: float = 0
     lock: asyncio.Lock = field(default_factory=asyncio.Lock, repr=False)
+
+    @property
+    def direct(self) -> bool:
+        return self.provider in DIRECT_URLS and self.credential is not None and self.credential.api_key is not None
 
 
 def account_fingerprint(account: Account) -> str:
@@ -172,7 +192,7 @@ def arguments_for(provider: Provider, query: str, objective: str, max_results: i
     if provider == "exa":
         return {"query": query, "objective": objective[:4096], "numResults": max_results}
     if provider == "tavily":
-        return {"query": query, "max_results": max_results, "search_depth": "basic"}
+        return {"query": query[:1500], "max_results": max_results, "search_depth": "basic"}
     return {"query": query, "objective": objective, "limit": max_results, "domainTools": False}
 
 
@@ -195,7 +215,8 @@ def quota_failure(
     """Search content mentioning quotas is never itself a failure."""
     if not is_error:
         return None
-    if status == 402 or QUOTA.search(message):
+    # Tavily answers 432 when a plan is used up and 433 at its pay-as-you-go limit.
+    if status in (402, 432, 433) or QUOTA.search(message):
         return "quota_exhausted", retry_seconds(retry_after) or 3600
     if status == 429 or RATE.search(message):
         return "rate_limited", retry_seconds(retry_after) or 60
@@ -339,9 +360,42 @@ async def call_brave(slot: Slot, arguments: dict[str, object]) -> CallToolResult
     )
 
 
+def direct_body(provider: Provider, arguments: dict[str, object], time_range: str | None) -> dict[str, object]:
+    """The provider's own request, from the arguments its MCP tool takes."""
+    if provider == "tavily":
+        return arguments | ({"time_range": time_range} if time_range else {})
+    # Exa refuses a `lite` request that carries any parameter outside a short list.
+    body = arguments | {"type": "lite", "contents": {"highlights": {"maxCharacters": 1200}}}
+    if time_range:
+        body["startPublishedDate"] = (datetime.now(UTC) - timedelta(days=DAYS[time_range])).isoformat()
+    return body
+
+
+async def call_direct(slot: Slot, body: dict[str, object]) -> CallToolResult:
+    async with httpx2.AsyncClient(headers=credential_headers(slot), timeout=20) as http:
+        response = await http.post(DIRECT_URLS[slot.provider], json=body)
+    response.raise_for_status()
+    results = [
+        {
+            "title": hit.get("title") or hit["url"],
+            "url": hit["url"],
+            "content": hit.get("content") or " ".join(hit.get("highlights") or []),
+            "published": hit.get("published_date") or hit.get("publishedDate"),
+        }
+        for hit in response.json().get("results", [])
+        if hit.get("url")
+    ]
+    return CallToolResult(
+        content=[TextContent(type="text", text=json.dumps(results, ensure_ascii=False))],
+        structured_content={"results": results},
+    )
+
+
 async def call_provider(slot: Slot, arguments: dict[str, object]) -> CallToolResult:
     if slot.provider == "brave":
         return await call_brave(slot, arguments)
+    if slot.direct:
+        return await call_direct(slot, arguments)
     url, tool = ENDPOINTS[slot.provider]
     auth = None
     if slot.credential and slot.credential.oauth:
@@ -405,16 +459,25 @@ class SearchPool:
     async def search(
         self, query: str, objective: str, max_results: int, preferred_provider: Provider | None = None
     ) -> dict[str, object]:
+        return await self.ask(self.rotation(preferred_provider), query, objective, max_results)
+
+    async def ask(
+        self, slots: list[Slot], query: str, objective: str, max_results: int, time_range: str | None = None
+    ) -> dict[str, object]:
         attempts = []
         async with asyncio.timeout(100):
-            for slot in self.rotation(preferred_provider):
-                async with slot.lock:
+            for slot in slots:
+                # A key has no refreshed token to protect, so its searches can overlap.
+                async with nullcontext() if slot.direct else slot.lock:
                     if slot.until > time.monotonic():
                         attempts.append({"provider": slot.provider, "account": slot.name, "status": "cooldown"})
                         continue
                     # An unrecognised failure sets no cooldown: the caller's own input may be the cause.
                     try:
-                        result = await call_provider(slot, arguments_for(slot.provider, query, objective, max_results))
+                        arguments = arguments_for(slot.provider, query, objective, max_results)
+                        if slot.direct:
+                            arguments = direct_body(slot.provider, arguments, time_range)
+                        result = await call_provider(slot, arguments)
                     except Exception as exc:  # noqa: BLE001 - the SDK groups exceptions from several transports
                         failure = exception_failure(exc) or ("failed", 0)
                     else:
@@ -442,13 +505,23 @@ class SearchPool:
 
 def configured_pool() -> SearchPool:
     path = os.environ.get("SEARCH_ACCOUNTS_FILE")
-    return SearchPool(
-        accounts_from_json(Path(path).read_text() if path else os.environ.get("SEARCH_ACCOUNTS_JSON", "[]"))
-    )
+    listed = Path(path).read_text() if path else os.environ.get("SEARCH_ACCOUNTS_JSON", "[]")
+    return SearchPool(accounts_from_json(listed, accounts_from_keys(os.environ.get("SEARCH_KEYS_DIR"))))
 
 
 mcp = MCPServer("automatic-search", version="0.1.0")
 pool: SearchPool | None = None
+
+
+def current_pool() -> SearchPool:
+    """The running pool, brought up to date with the stored accounts."""
+    global pool
+    stored = configured_pool()
+    if pool is None:
+        pool = stored
+    else:
+        pool.reload([slot.credential for slot in stored.slots if slot.credential])
+    return pool
 
 
 def service_token() -> str:
@@ -477,18 +550,30 @@ async def search(
 
     Returns the provider and its original results. Providers take turns; optionally name one to try first.
     """
-    global pool
     if not query.strip() or len(query) > 2000 or len(objective) > 5000 or not 1 <= max_results <= 10:
         raise ValueError("Provide a query up to 2000 characters, an objective up to 5000 characters, and 1–10 results")
-    current = configured_pool()
-    if pool is None:
-        pool = current
-    else:
-        pool.reload([slot.credential for slot in current.slots if slot.credential])
-    result = await pool.search(query, objective or query, max_results, preferred_provider)
+    result = await current_pool().search(query, objective or query, max_results, preferred_provider)
     if "error" in result:
         raise ValueError(json.dumps(result))
     return result
+
+
+@mcp.custom_route("/search", methods=["GET"], include_in_schema=False)
+async def search_one_provider(request: Request) -> JSONResponse:
+    """Plain results from one provider's keyed accounts, for a metasearch engine that asks the others itself."""
+    asked = request.query_params
+    query, provider, time_range = asked.get("q", "").strip(), asked.get("provider"), asked.get("time_range") or None
+    if not query or provider not in DIRECT_URLS or time_range not in (None, *DAYS):
+        return JSONResponse({"error": "Provide q, provider (exa or tavily) and an optional time_range"}, 400)
+    accounts = current_pool()
+    slots = [slot for slot in accounts.slots if slot.provider == provider and slot.direct]
+    # Without an account there is nothing to ask, which is a choice and not a failure.
+    if not slots:
+        return JSONResponse({"results": []})
+    result = await accounts.ask(slots, query[:2000], query[:2000], 10, time_range)
+    if "error" in result:
+        return JSONResponse(result, 503)
+    return JSONResponse(result["data"])
 
 
 @mcp.custom_route("/ping", methods=["GET"], include_in_schema=False)

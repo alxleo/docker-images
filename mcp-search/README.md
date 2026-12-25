@@ -21,6 +21,27 @@ that one has no allowance left or fails.
 | Any other failure | Send the same request to the next account/provider and report the attempt as `failed`, without a cooldown or the provider's own text |
 | No slot answers | MCP tool error with the attempted slots |
 
+`GET /search?provider=tavily&q=…` returns one provider's plain results, for a
+metasearch engine such as SearXNG that already asks the other providers itself.
+It takes the same bearer token as the MCP endpoint.
+
+| Request | Behavior |
+| --- | --- |
+| `provider` | `exa` or `tavily`, from accounts with an API key. Never answered by another provider |
+| `time_range` | Optional `day`, `week`, `month` or `year` |
+| First account used up or failing | The next account of the same provider answers |
+| Every account used up or failing | HTTP 503 with the attempts |
+| No account stored for that provider | An empty result list |
+
+Accounts are used in the order they are stored, so the second one starts when the
+first is used up. An account that is used up is tried again after an hour.
+Exa searches use its `lite` type, which costs the least credit.
+
+`SEARCH_KEYS_DIR` is the simplest way to add an account: a directory with one file
+per API key, named for its provider, such as `tavily_1` and `tavily_2`. Each file
+declares a free account. They follow any accounts in the list below, in name
+order, and are also read on each search.
+
 `SEARCH_ACCOUNTS_FILE` is a secret JSON array, read on each search so the native
 secret owner can add, rotate or remove accounts without restarting the service.
 Unchanged slots retain their cooldown and OAuth state. `SEARCH_ACCOUNTS_JSON`
