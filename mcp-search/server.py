@@ -112,11 +112,23 @@ class Account(BaseModel):
         return self
 
 
-def accounts_from_json(value: str) -> list[Account]:
+def accounts_from_keys(directory: str | None) -> list[Account]:
+    """One free account per file, named for its provider like `tavily_1` and holding only its API key."""
+    files = sorted(Path(directory).iterdir()) if directory and Path(directory).is_dir() else []
+    named = [(file, file.name.partition("_")[0]) for file in files]
+    keys = [(file.name, provider, file.read_text().strip()) for file, provider in named if provider in ORDER]
+    return [
+        Account.model_validate({"name": name, "provider": provider, "billing_mode": "free", "api_key": key})
+        for name, provider, key in keys
+        if key
+    ]
+
+
+def accounts_from_json(value: str, keyed: list[Account] | None = None) -> list[Account]:
     raw = json.loads(value)
     if not isinstance(raw, list) or len(raw) > 32:
         raise ValueError("The shared pool must contain at most 32 free accounts")
-    accounts = [Account.model_validate(item) for item in raw]
+    accounts = [Account.model_validate(item) for item in raw] + (keyed or [])
     if len({a.name for a in accounts}) != len(accounts):
         raise ValueError("Shared account names must be unique")
     seen: set[tuple[str, str]] = set()
@@ -493,9 +505,8 @@ class SearchPool:
 
 def configured_pool() -> SearchPool:
     path = os.environ.get("SEARCH_ACCOUNTS_FILE")
-    return SearchPool(
-        accounts_from_json(Path(path).read_text() if path else os.environ.get("SEARCH_ACCOUNTS_JSON", "[]"))
-    )
+    listed = Path(path).read_text() if path else os.environ.get("SEARCH_ACCOUNTS_JSON", "[]")
+    return SearchPool(accounts_from_json(listed, accounts_from_keys(os.environ.get("SEARCH_KEYS_DIR"))))
 
 
 mcp = MCPServer("automatic-search", version="0.1.0")

@@ -37,6 +37,11 @@ Accounts are used in the order they are stored, so the second one starts when th
 first is used up. An account that is used up is tried again after an hour.
 Exa searches use its `lite` type, which costs the least credit.
 
+`SEARCH_KEYS_DIR` is the simplest way to add an account: a directory with one file
+per API key, named for its provider, such as `tavily_1` and `tavily_2`. Each file
+declares a free account. They follow any accounts in the list below, in name
+order, and are also read on each search.
+
 `SEARCH_ACCOUNTS_FILE` is a secret JSON array, read on each search so the native
 secret owner can add, rotate or remove accounts without restarting the service.
 Unchanged slots retain their cooldown and OAuth state. `SEARCH_ACCOUNTS_JSON`

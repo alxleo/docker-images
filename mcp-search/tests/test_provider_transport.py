@@ -177,14 +177,15 @@ def test_http_status_still_selects_a_backup(connect, status, headers, expected, 
 
 
 @pytest.fixture
-def ask(monkeypatch):
-    """Ask the metasearch route, with two people's accounts stored for each direct provider."""
-    stored = [
-        {"name": f"{provider}-{n}", "provider": provider, "billing_mode": "free", "api_key": f"{provider}-key-{n}"}
-        for provider in server.DIRECT_URLS
-        for n in (1, 2)
-    ]
-    monkeypatch.setenv("SEARCH_ACCOUNTS_JSON", json.dumps(stored))
+def ask(monkeypatch, tmp_path):
+    """Ask the metasearch route, with two people's keys mounted for each direct provider."""
+    # Kubernetes mounts each key as a link into a hidden directory.
+    (tmp_path / "..data").mkdir()
+    keys = {f"{provider}_{n}": f"{provider}-key-{n}\n" for provider in server.DIRECT_URLS for n in (1, 2)}
+    for name, key in (keys | {"tavily_3": "\n"}).items():
+        (tmp_path / "..data" / name).write_text(key)
+        (tmp_path / name).symlink_to(tmp_path / "..data" / name)
+    monkeypatch.setenv("SEARCH_KEYS_DIR", str(tmp_path))
     monkeypatch.setattr(server, "pool", None)
 
     def get(query_string: str):
