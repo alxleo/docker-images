@@ -11,17 +11,21 @@ Two credential-free backends, each doing what it's best at:
     (https://arctic-shift.photon-reddit.com), the community's free, no-auth,
     near-real-time archive with full comment trees.
   - **Search** (search_reddit) → the homelab's self-hosted SearXNG. Arctic-Shift's
-    own full-text index is under maintenance, so global keyword search runs through
-    SearXNG (site:reddit.com) and enriches hits with live post data via Arctic-Shift.
+    own full-text index is under maintenance and Reddit ended its .rss feeds in
+    Nov 2026, so keyword search runs through SearXNG and enriches hits with live
+    post data via Arctic-Shift when it answers.
 
 Run (HTTP): SEARXNG_URL=http://localhost:8888 uv run python server.py
 """
 
 from __future__ import annotations
 
-import html
+import json
 import os
 import re
+from collections.abc import Iterator
+from contextlib import contextmanager
+from http import HTTPStatus
 from threading import Lock
 from time import monotonic
 from typing import Any
@@ -29,6 +33,7 @@ from urllib.parse import urlparse
 
 import httpx2  # dependency of the mcp SDK — no extra install
 from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
 from starlette.requests import Request
 from starlette.responses import PlainTextResponse
 
@@ -48,17 +53,6 @@ _search_lock = Lock()
 SEARXNG_URL = os.environ.get("SEARXNG_URL", "http://searxng:8080")
 _THREAD_RE = re.compile(r"reddit\.com/r/([^/]+)/comments/([0-9a-z]+)")
 
-# Reddit's own search. Reddit blocks unauth .json
-# (403) but still serves .rss to residential IPs (this container's egress runs on
-# the homelab's residential line, so it works where a datacenter IP wouldn't). It's
-# rate-limited (429 under load), so it's tried first for freshness and falls back
-# to SearXNG on any failure. Reddit requires a unique descriptive User-Agent.
-REDDIT_SEARCH_URL = "https://www.reddit.com/r/{subreddit}/search.rss"
-REDDIT_GLOBAL_SEARCH_URL = "https://www.reddit.com/search.rss"
-REDDIT_UA = "mcp-reddit/2.0 (homelab feed reader; +https://github.com/alxleo/docker-images)"
-_ENTRY_RE = re.compile(r"<entry>(.*?)</entry>", re.DOTALL)
-_TITLE_RE = re.compile(r"<title>(.*?)</title>", re.DOTALL)
-
 # Fallback search when SearXNG is unreachable: PullPush (Pushshift mirror, native
 # Reddit objects). It's a *historical archive* — its index lags live Reddit by
 # many months — so it is fallback-only and its results are labelled as dated.
@@ -73,7 +67,7 @@ SHARE_LINK_ERROR = (
 
 _client = httpx2.Client(headers={"User-Agent": USER_AGENT}, timeout=TIMEOUT)
 
-mcp = MCPServer("reddit", version="1.3.1")
+mcp = MCPServer("reddit", version="1.4.0")
 
 
 @mcp.custom_route("/ping", methods=["GET"], include_in_schema=False)
@@ -103,6 +97,25 @@ def _is_removed(post: dict[str, Any]) -> bool:
     if post.get("removed_by_category"):
         return True
     return _text(post.get("title")).lower() in _REMOVED_STUBS
+
+
+@contextmanager
+def _or_open(page: str) -> Iterator[None]:
+    """Turn an Arctic-Shift outage into an error naming the Reddit page to open instead.
+
+    A 400 is about the request, not an outage, and is raised unchanged. ToolError
+    because the SDK hides the text of every other exception from the caller.
+    """
+    try:
+        yield
+    except (httpx2.HTTPError, json.JSONDecodeError) as exc:
+        if isinstance(exc, httpx2.HTTPStatusError) and exc.response.status_code == HTTPStatus.BAD_REQUEST:
+            raise
+        outage = (
+            "The Arctic-Shift archive this tool reads from is not answering. Do not retry now; "
+            f"open https://www.reddit.com/{page} with a page-reading tool instead."
+        )
+        raise ToolError(outage) from exc
 
 
 def _get(path: str, params: dict[str, Any]) -> list[dict[str, Any]]:
@@ -187,14 +200,15 @@ def read_thread(url_or_id: str, comment_limit: int = 40) -> str:
     url_or_id: a thread URL (…/comments/<id>/…) or the bare submission id.
     """
     sid = submission_id(url_or_id)
-    posts = _get("/posts/ids", {"ids": f"t3_{sid}"})
-    if not posts:
-        return f"No post found for id '{sid}'. Arctic-Shift may not have indexed it yet."
+    with _or_open(f"comments/{sid}/"):
+        posts = _get("/posts/ids", {"ids": f"t3_{sid}"})
+        if not posts:
+            return f"No post found for id '{sid}'. Arctic-Shift may not have indexed it yet."
+        comments = _get(
+            "/comments/search",
+            {"link_id": f"t3_{sid}", "limit": min(comment_limit * 2, API_MAX_LIMIT), "sort": "desc"},
+        )
     out = [_format_post(posts[0]), "\n--- Comments (top by score) ---"]
-    comments = _get(
-        "/comments/search",
-        {"link_id": f"t3_{sid}", "limit": min(comment_limit * 2, API_MAX_LIMIT), "sort": "desc"},
-    )
     comments.sort(key=lambda c: c.get("score", 0), reverse=True)
     shown = 0
     for c in comments:
@@ -211,42 +225,13 @@ def read_thread(url_or_id: str, comment_limit: int = 40) -> str:
 
 SEARCH_UNAVAILABLE = (
     "Reddit search is temporarily unavailable — both the SearXNG backend "
-    f"({SEARXNG_URL}) and the PullPush fallback failed to respond. "
-    "read_thread and browse_subreddit still work."
+    f"({SEARXNG_URL}) and the PullPush fallback failed to respond."
 )
 
-
-def _reddit_native_search(subreddit: str, query: str, sort: str, want: int) -> list[dict[str, str]]:
-    """Search via Reddit's own search.rss (native, freshest source).
-
-    Returns thread hits [{subreddit, id, title, url}]. Raises httpx2.HTTPError on a
-    non-200 (notably 429 rate-limit or 403) so the caller falls back to SearXNG.
-    """
-    sort_val = sort if sort in ("relevance", "top", "new") else "relevance"
-    params = {"q": query, "sort": sort_val, "limit": str(min(want, 25))}
-    url = REDDIT_GLOBAL_SEARCH_URL
-    if subreddit:
-        params["restrict_sr"] = "1"
-        url = REDDIT_SEARCH_URL.format(subreddit=subreddit)
-    resp = _client.get(url, params=params, headers={"User-Agent": REDDIT_UA})
-    resp.raise_for_status()
-    hits: list[dict[str, str]] = []
-    seen: set[str] = set()
-    for entry in _ENTRY_RE.findall(resp.text):
-        match = _THREAD_RE.search(entry)
-        if not match or match.group(2) in seen:
-            continue
-        seen.add(match.group(2))
-        title = _TITLE_RE.search(entry)
-        hits.append({
-            "subreddit": match.group(1),
-            "id": match.group(2),
-            "title": html.unescape(title.group(1).strip()) if title else "",
-            "url": f"https://www.reddit.com/r/{match.group(1)}/comments/{match.group(2)}/",
-        })
-        if len(hits) >= want:
-            break
-    return hits
+UNENRICHED_NOTE = (
+    "⚠️ The Arctic-Shift archive is not answering, so scores, dates and removed-post "
+    "filtering are missing and results stay in relevance order. Open a result with a page-reading tool."
+)
 
 
 def _searxng_reddit(query: str, subreddit: str, want: int) -> list[dict[str, str]]:
@@ -267,6 +252,8 @@ def _searxng_reddit(query: str, subreddit: str, want: int) -> list[dict[str, str
         match = _THREAD_RE.search(result.get("url", ""))
         if not match or match.group(2) in seen:
             continue
+        if subreddit and match.group(1).lower() != subreddit.lower():
+            continue  # the scope is only a search term to SearXNG
         seen.add(match.group(2))
         hits.append({"subreddit": match.group(1), "id": match.group(2), "title": _text(result.get("title")), "url": result.get("url", "")})
         if len(hits) >= want:
@@ -277,7 +264,12 @@ def _searxng_reddit(query: str, subreddit: str, want: int) -> list[dict[str, str
 def _enrich_and_format(hits: list[dict[str, str]], subreddit: str, query: str, limit: int, sort: str) -> str:
     """Enrich search hits with live Arctic-Shift post data, drop removed, sort, render."""
     ids = ",".join(f"t3_{h['id']}" for h in hits)
-    enriched = {p.get("id"): p for p in _get("/posts/ids", {"ids": ids})} if ids else {}
+    notes: list[str] = []
+    try:
+        enriched = {p.get("id"): p for p in _get("/posts/ids", {"ids": ids})}
+    except (httpx2.HTTPError, ValueError):
+        enriched = {}
+        notes = [UNENRICHED_NOTE]
     posts = [_merge_hit(h, enriched.get(h["id"])) for h in hits]
     posts = [p for p in posts if not _is_removed(p)]
     if not posts:
@@ -287,16 +279,15 @@ def _enrich_and_format(hits: list[dict[str, str]], subreddit: str, query: str, l
         posts.sort(key=lambda p: _int(p.get("score")), reverse=True)
     elif sort == "new":
         posts.sort(key=lambda p: _int(p.get("created_utc")), reverse=True)
-    return "\n\n".join(_post_line(p) for p in posts[:limit])
+    return "\n\n".join([*notes, *(_post_line(p) for p in posts[:limit])])
 
 
 @mcp.tool()
 def search_reddit(query: str, subreddit: str = "", limit: int = 25, sort: str = "relevance") -> str:
     """Search all of Reddit by keyword. Optionally restrict to one `subreddit`.
 
-    Sources, in order: for a subreddit-scoped query, Reddit's own search.rss
-    (native, freshest); else / on failure, the self-hosted SearXNG; then PullPush.
-    Hits are enriched with live score + comment counts from Arctic-Shift.
+    Sources, in order: the self-hosted SearXNG, then PullPush. Hits carry the
+    score + comment counts from Arctic-Shift when it answers.
     sort='relevance' (default), 'top' (by score), or 'new' (most recent).
     """
     key = (query, subreddit, limit, sort)
@@ -312,15 +303,6 @@ def search_reddit(query: str, subreddit: str = "", limit: int = 25, sort: str = 
 
 def _search_reddit_uncached(query: str, subreddit: str, limit: int, sort: str) -> str:
     want = min(limit * 2, API_MAX_LIMIT)
-    # Reddit's own search is native + freshest. Its .rss works
-    # from this container's residential egress (unlike .json); rate-limited, so
-    # any failure (429/403/parse) silently falls through to SearXNG.
-    try:
-        hits = _reddit_native_search(subreddit, query, sort, want)
-        if hits:
-            return _enrich_and_format(hits, subreddit, query, limit, sort)
-    except (httpx2.HTTPError, ValueError):
-        pass
     try:
         hits = _searxng_reddit(query, subreddit, want)
     except (httpx2.HTTPError, ValueError):  # unreachable, or a non-JSON body (json.JSONDecodeError ⊂ ValueError)
@@ -366,7 +348,8 @@ def _pullpush_fallback(query: str, subreddit: str, limit: int, sort: str) -> str
 @mcp.tool()
 def browse_subreddit(subreddit: str, limit: int = 25, sort: str = "new") -> str:
     """List a subreddit's posts. sort='new' (recent) or 'top' (highest score among recent)."""
-    posts = _recent_posts(subreddit, sort)
+    with _or_open(f"r/{subreddit}/{'top' if sort == 'top' else 'new'}/"):
+        posts = _recent_posts(subreddit, sort)
     if not posts:
         return f"No posts found in r/{subreddit}."
     return "\n\n".join(_post_line(p) for p in posts[:limit])
