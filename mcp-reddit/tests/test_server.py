@@ -11,6 +11,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
+from mcp.server.mcpserver.exceptions import ToolError
 from starlette.requests import Request
 
 pytest.importorskip("mcp", reason="mcp SDK not installed")
@@ -162,14 +163,6 @@ class _FakeResp:
         return {"results": self._results}
 
 
-class _RssResp:
-    def __init__(self, text):
-        self.text = text
-
-    def raise_for_status(self):
-        pass
-
-
 SEARX = [
     {"url": "https://www.reddit.com/r/selfhosted/comments/abc123/title/", "title": "First hit"},
     {"url": "https://www.reddit.com/r/homelab/comments/def456/x/", "title": "Second hit"},
@@ -177,35 +170,8 @@ SEARX = [
     {"url": "https://www.reddit.com/r/selfhosted/comments/abc123/dup/", "title": "dup"},  # same id → deduped
 ]
 
-# Reddit search.rss (Atom), same shape as the live feed: escaped comments link in
-# <content>, one <title> per <entry>. Two threads, aaa111 + bbb222.
-REDDIT_RSS = (
-    '<?xml version="1.0"?><feed xmlns="http://www.w3.org/2005/Atom">'
-    "<title>selfhosted: search results - docker</title>"
-    "<entry><author><name>/u/a</name></author>"
-    '<content type="html">&lt;a href=&quot;https://www.reddit.com/r/selfhosted/comments/aaa111/docker_tips/&quot;&gt;x&lt;/a&gt;</content>'
-    "<title>Docker tips &amp; tricks</title>"
-    '<link href="https://www.reddit.com/r/selfhosted/comments/aaa111/docker_tips/"/></entry>'
-    "<entry><author><name>/u/b</name></author>"
-    '<content type="html">&lt;a href=&quot;https://www.reddit.com/r/selfhosted/comments/bbb222/nas_build/&quot;&gt;x&lt;/a&gt;</content>'
-    "<title>NAS build log</title>"
-    '<link href="https://www.reddit.com/r/selfhosted/comments/bbb222/nas_build/"/></entry>'
-    "</feed>"
-)
-
-
-def _mock_searxng(monkeypatch, server, results, reddit_rss=None):
-    """Route _client.get by URL. reddit.com → RSS (or a 429 when reddit_rss is None,
-    so subreddit queries fall through to SearXNG); the SearXNG host → JSON results."""
-
-    def routed(url, params=None, headers=None):
-        if "reddit.com" in url:
-            if reddit_rss is None:
-                raise server.httpx2.HTTPError("429 rate limited")
-            return _RssResp(reddit_rss)
-        return _FakeResp(results)
-
-    monkeypatch.setattr(server._client, "get", routed)
+def _mock_searxng(monkeypatch, server, results):
+    monkeypatch.setattr(server._client, "get", lambda url, params=None: _FakeResp(results))
 
 
 def test_searxng_reddit_parses_dedups_drops_nonthreads(server, monkeypatch):
@@ -213,6 +179,11 @@ def test_searxng_reddit_parses_dedups_drops_nonthreads(server, monkeypatch):
     hits = server._searxng_reddit("q", "", 10)
     assert [h["id"] for h in hits] == ["abc123", "def456"]
     assert hits[0]["subreddit"] == "selfhosted"
+
+
+def test_subreddit_search_drops_hits_from_other_subreddits(server, monkeypatch):
+    _mock_searxng(monkeypatch, server, SEARX)
+    assert [h["id"] for h in server._searxng_reddit("q", "SelfHosted", 10)] == ["abc123"]
 
 
 def test_searxng_query_uses_terms_supported_by_available_engines(server, monkeypatch):
@@ -251,7 +222,7 @@ def test_search_enriches_hits_and_falls_back_to_stub(server, monkeypatch):
 
 
 def test_search_unavailable_when_searxng_down(server, monkeypatch):
-    def boom(url, params=None, headers=None):
+    def boom(url, params=None):
         raise server.httpx2.HTTPError("connection refused")
 
     monkeypatch.setattr(server._client, "get", boom)
@@ -266,12 +237,7 @@ def test_search_unavailable_on_non_json_body(server, monkeypatch):
         def json(self):
             raise ValueError("Expecting value")  # what resp.json() raises on an HTML error page
 
-    def routed_get(url, params=None, headers=None):
-        if "reddit.com" in url:
-            raise server.httpx2.HTTPError("native search unavailable")
-        return _HtmlResp()
-
-    monkeypatch.setattr(server._client, "get", routed_get)
+    monkeypatch.setattr(server._client, "get", lambda url, params=None: _HtmlResp())
     assert server.search_reddit("q") == server.SEARCH_UNAVAILABLE
 
 
@@ -292,7 +258,7 @@ def test_search_falls_back_to_pullpush_when_searxng_down(server, monkeypatch):
         def json(self):
             return {"data": [pp_post]}
 
-    def routed_get(url, params=None, headers=None):
+    def routed_get(url, params=None):
         if "pullpush" in url:
             return _PPResp()
         raise server.httpx2.HTTPError("searxng down")
@@ -319,9 +285,7 @@ def test_search_falls_back_to_pullpush_when_searxng_has_no_reddit_hits(server, m
         def json(self):
             return {"data": [pp_post]}
 
-    def routed_get(url, params=None, headers=None):
-        if "reddit.com" in url:
-            raise server.httpx2.HTTPError("native search unavailable")
+    def routed_get(url, params=None):
         return _PPResp() if "pullpush" in url else _FakeResp([])
 
     monkeypatch.setattr(server._client, "get", routed_get)
@@ -349,37 +313,13 @@ def test_search_sort_top_ranks_by_score(server, monkeypatch):
     assert out.index("high") < out.index("low")
 
 
-def test_reddit_native_search_parses_atom(server, monkeypatch):
-    monkeypatch.setattr(server._client, "get", lambda url, params=None, headers=None: _RssResp(REDDIT_RSS))
-    hits = server._reddit_native_search("selfhosted", "docker", "relevance", 10)
-    assert [h["id"] for h in hits] == ["aaa111", "bbb222"]
-    assert hits[0]["title"] == "Docker tips & tricks"  # HTML-unescaped
-    assert hits[0]["subreddit"] == "selfhosted"
-
-
-def test_global_query_prefers_reddit_native_search(server, monkeypatch):
-    seen = {}
-
-    def routed(url, params=None, headers=None):
-        seen["url"] = url
-        seen["params"] = params
-        return _RssResp(REDDIT_RSS)
-
-    monkeypatch.setattr(server._client, "get", routed)
-    monkeypatch.setattr(server, "_get", lambda path, params: [])
-    out = server.search_reddit("docker")
-    assert "Docker tips" in out
-    assert seen["url"] == server.REDDIT_GLOBAL_SEARCH_URL
-    assert "restrict_sr" not in seen["params"]
-
-
 def test_repeated_search_uses_short_cache(server, monkeypatch):
     calls = 0
 
-    def routed(url, params=None, headers=None):
+    def routed(url, params=None):
         nonlocal calls
         calls += 1
-        return _RssResp(REDDIT_RSS)
+        return _FakeResp(SEARX)
 
     monkeypatch.setattr(server._client, "get", routed)
     monkeypatch.setattr(server, "_get", lambda path, params: [])
@@ -392,10 +332,10 @@ def test_repeated_search_uses_short_cache(server, monkeypatch):
 def test_concurrent_searches_share_one_upstream_request(server, monkeypatch):
     calls = 0
 
-    def routed(url, params=None, headers=None):
+    def routed(url, params=None):
         nonlocal calls
         calls += 1
-        return _RssResp(REDDIT_RSS)
+        return _FakeResp(SEARX)
 
     monkeypatch.setattr(server._client, "get", routed)
     monkeypatch.setattr(server, "_get", lambda path, params: [])
@@ -405,35 +345,46 @@ def test_concurrent_searches_share_one_upstream_request(server, monkeypatch):
     assert calls == 1
 
 
-def test_subreddit_query_prefers_reddit_native(server, monkeypatch):
-    # reddit.com → RSS; SearXNG would raise if reached (it must NOT be reached)
-    def routed(url, params=None, headers=None):
-        if "reddit.com" in url:
-            return _RssResp(REDDIT_RSS)
-        raise AssertionError("SearXNG must not be called when reddit-native returns hits")
+def _mock_archive(monkeypatch, server, status, body, searx=()):
+    """Answer Arctic-Shift with a fixed response over the real client; SearXNG keeps working."""
 
-    monkeypatch.setattr(server._client, "get", routed)
-    monkeypatch.setattr(
-        server,
-        "_get",
-        lambda path, params: [
-            {
-                "id": "aaa111",
-                "subreddit": "selfhosted",
-                "title": "Docker tips",
-                "score": 12,
-                "num_comments": 4,
-                "permalink": "/r/selfhosted/comments/aaa111/",
-            },
-        ],
-    )
-    out = server.search_reddit("docker", subreddit="selfhosted")
-    assert "Docker tips" in out and "score 12" in out
-    assert "NAS build log" in out  # bbb222 stub-rendered from the RSS title
+    def handler(request):
+        if request.url.host == "arctic-shift.photon-reddit.com":
+            return server.httpx2.Response(status, text=body, headers={"location": str(request.url)})
+        return server.httpx2.Response(200, json={"results": list(searx)})
+
+    client = server.httpx2.Client(transport=server.httpx2.MockTransport(handler))
+    monkeypatch.setattr(server, "_client", client)
 
 
-def test_subreddit_query_falls_back_to_searxng_on_reddit_429(server, monkeypatch):
-    _mock_searxng(monkeypatch, server, SEARX[:2], reddit_rss=None)  # reddit.com raises 429
-    monkeypatch.setattr(server, "_get", lambda path, params: [])  # no enrichment → stubs
-    out = server.search_reddit("docker", subreddit="selfhosted")
-    assert "First hit" in out  # came from SearXNG, proving fallthrough
+ARCHIVE_OUTAGES = pytest.mark.parametrize(
+    "status,body",
+    [
+        (301, ""),  # redirect to itself
+        (500, '{"data": null, "error": "Technical difficulties"}'),
+        (200, "<html>maintenance</html>"),
+    ],
+)
+
+
+@ARCHIVE_OUTAGES
+def test_search_survives_archive_outage(server, monkeypatch, status, body):
+    _mock_archive(monkeypatch, server, status, body, SEARX)
+    out = server.search_reddit("docker", sort="top")
+    assert out.startswith(server.UNENRICHED_NOTE)
+    assert "First hit" in out and "https://reddit.com/r/selfhosted/comments/abc123/title/" in out
+
+
+@ARCHIVE_OUTAGES
+def test_reads_name_the_reddit_page_during_archive_outage(server, monkeypatch, status, body):
+    _mock_archive(monkeypatch, server, status, body)
+    with pytest.raises(ToolError, match=r"https://www\.reddit\.com/comments/abc123/ "):
+        server.read_thread("https://www.reddit.com/r/selfhosted/comments/abc123/title/")
+    with pytest.raises(ToolError, match=r"https://www\.reddit\.com/r/homelab/new/ "):
+        server.browse_subreddit("homelab")
+
+
+def test_rejected_request_is_not_reported_as_an_outage(server, monkeypatch):
+    _mock_archive(monkeypatch, server, 400, '{"error": "bad subreddit"}')
+    with pytest.raises(server.httpx2.HTTPStatusError):
+        server.browse_subreddit("not a subreddit")

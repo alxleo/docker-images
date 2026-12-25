@@ -38,25 +38,26 @@ fleet health checks; Docker health still performs a real MCP initialize.
 
 ## Search
 
-Reddit's `.json` API is closed (403) and Arctic-Shift's own full-text index is under
-maintenance (503) — but Reddit still serves **`.rss`** to residential IPs. `search_reddit`
-therefore layers three credential-free sources:
+Reddit closed its `.json` API (403) and ended its `.rss` feeds in November 2026, so `search_reddit` uses two credential-free sources:
 
-1. **Subreddit-scoped** (`subreddit` given) → **Reddit's own `search.rss`** — native and
-   freshest. Reddit blocks `.json` but serves `.rss` from a residential IP (this container's
-   egress); it's rate-limited, so any failure (429/403) silently falls through to (2).
-2. **Global / fallback** → the self-hosted **SearXNG** (`site:reddit.com`, aggregating
-   Google/Bing/…).
-3. **SearXNG down** → **PullPush** archive (labelled as dated).
+1. The self-hosted **SearXNG**, which aggregates public search engines.
+2. **PullPush**, an archive labelled as dated, when SearXNG is down or finds nothing.
 
-All hits are enriched with live score + comment counts from Arctic-Shift's `/posts/ids`
-(that endpoint works; only its *search* index is down). `sort="top"`/`"new"` rerank by the
-enriched score/date. `read_thread` and `browse_subreddit` are unaffected.
+Hits carry the score and comment count from Arctic-Shift's `/posts/ids`, and `sort="top"`/`"new"` rerank by them.
 
 Listings drop mod-removed / deleted posts. This matters because heavily
 moderated subs (e.g. r/selfhosted) AutoMod-hold most *new* posts pending review,
 so an unfiltered "newest" list would otherwise be a wall of
 `[ Removed by moderator ]`.
+
+## When Arctic-Shift is down
+
+There is no second credential-free source of comment trees, so the tools say so instead of failing with a bare error. They recover without a restart once the archive answers again.
+
+| Tool | During an archive outage |
+|------|---------|
+| `search_reddit` | Still finds threads, without scores, dates or removed-post filtering, under a note that says so |
+| `read_thread`, `browse_subreddit` | Return an error naming the `www.reddit.com` page to open with a page-reading tool |
 
 ## Limitation
 
