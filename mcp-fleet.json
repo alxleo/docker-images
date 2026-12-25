@@ -106,7 +106,7 @@
       "source": {
         "type": "npx",
         "package": "@aashari/mcp-server-atlassian-confluence",
-        "version": "3.3.0"
+        "version": "3.3.1"
       },
       "secrets": [
         {"name": "ATLASSIAN_API_TOKEN", "target": "ATLASSIAN_API_TOKEN"},
@@ -121,7 +121,7 @@
       "source": {
         "type": "npx",
         "package": "@aashari/mcp-server-atlassian-jira",
-        "version": "3.3.0"
+        "version": "3.3.1"
       },
       "secrets": [
         {"name": "ATLASSIAN_API_TOKEN", "target": "ATLASSIAN_API_TOKEN"},
@@ -209,10 +209,10 @@
       "name": "mcp-karakeep",
       "port": 19115,
       "state": "ready",
-      "source": {"type": "npx", "package": "@karakeep/mcp", "version": "0.36.0"},
+      "source": {"type": "npx", "package": "@karakeep/mcp", "version": "0.36.1"},
       "secrets": [
         {"name": "KARAKEEP_API_KEY", "target": "KARAKEEP_API_KEY"},
-        {"name": "KARAKEEP_ADDR", "target": "KARAKEEP_ADDR"}
+        {"name": "KARAKEEP_API_ADDR", "target": "KARAKEEP_API_ADDR"}
       ]
     },
     {
