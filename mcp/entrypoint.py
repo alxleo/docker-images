@@ -8,8 +8,8 @@ Purpose:
   - Provides clear error messages
 
 Environment Variables:
-  MCP_SERVER_COMMAND: Full command override (e.g., "mcp-hackernews")
-  MCP_PACKAGE_NAME: npm package (globally installed at build time, e.g., "mcp-hackernews@1.0.3")
+  MCP_SERVER_COMMAND: Full command override (e.g., "karakeep-mcp")
+  MCP_PACKAGE_NAME: npm package (globally installed at build time, e.g., "@karakeep/mcp@0.36.1")
   MCP_ENTRYPOINT_NAME: Python entrypoint for Python-based MCP servers (e.g., "my_server:app").
     Used with MCP_PACKAGE_NAME to run Python packages installed via uv pip install --system.
   MCP_PORT: Port to listen on (default: 8080)
@@ -122,8 +122,8 @@ def get_server_command() -> str:
     log.error("❌ ERROR: No MCP server specified!")
     log.error("")
     log.error("Set one of:")
-    log.error('  MCP_SERVER_COMMAND="npx mcp-hackernews" (explicit override)')
-    log.error('  MCP_PACKAGE_NAME="mcp-hackernews@1.0.3" (npm package)')
+    log.error('  MCP_SERVER_COMMAND="npx @karakeep/mcp" (explicit override)')
+    log.error('  MCP_PACKAGE_NAME="@karakeep/mcp@0.36.1" (npm package)')
     log.error('  MCP_PACKAGE_NAME + MCP_ENTRYPOINT_NAME (Python package)')
     log.error("")
     sys.exit(1)
@@ -143,7 +143,7 @@ def build_mcp_command() -> list[str]:
     filter_args = build_filter_args()
     if filter_args:
         # Chain: mcp-filter -> actual MCP server
-        # Build as shell command: "mcp-filter --exclude x -- npx mcp-hackernews"
+        # Build as shell command: "mcp-filter --exclude x -- npx karakeep-mcp"
         filter_str = " ".join(shlex.quote(arg) for arg in filter_args)
         full_server_cmd = f"{filter_str} -- {server_cmd}"
     else:

@@ -1,12 +1,5 @@
 [
   {
-    "name": "mcp-hackernews",
-    "dockerfile": "Dockerfile.npm",
-    "build_args": "MCP_PACKAGE=mcp-hacker-news@1.0.3",
-    "tag": "1.0.3",
-    "description": "Hacker News API via MCP"
-  },
-  {
     "name": "mcp-slack",
     "dockerfile": "Dockerfile.slack",
     "build_args": "SLACK_MCP_VERSION=1.3.0",

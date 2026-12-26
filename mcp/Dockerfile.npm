@@ -2,7 +2,7 @@
 # Pre-installs specific npm MCP package for fast startup
 #
 # Build args:
-#   MCP_PACKAGE: npm package to pre-install (e.g., "mcp-hacker-news@1.0.3")
+#   MCP_PACKAGE: npm package to pre-install (e.g., "@karakeep/mcp@0.36.1")
 #
 # Runtime env vars:
 #   MCP_SERVER_COMMAND: Command override (optional, defaults to pre-installed package)
@@ -11,10 +11,10 @@
 #   Plus any package-specific env vars (REDDIT_CLIENT_ID, BRAVE_API_KEY, etc.)
 #
 # Example build:
-#   docker build -f Dockerfile.npm --build-arg MCP_PACKAGE="mcp-hacker-news@1.0.3" -t mcp-hackernews .
+#   docker build -f Dockerfile.npm --build-arg MCP_PACKAGE="@karakeep/mcp@0.36.1" -t mcp-karakeep .
 #
 # Example run:
-#   docker run -p 8080:8080 -e BRAVE_API_KEY=xxx mcp-hackernews
+#   docker run -p 8080:8080 -e KARAKEEP_API_KEY=xxx mcp-karakeep
 
 FROM ghcr.io/alxleo/base-images/node:26-alpine
 LABEL org.opencontainers.image.source=https://github.com/alxleo/docker-images

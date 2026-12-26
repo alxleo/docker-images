@@ -233,7 +233,7 @@ class TestCustomImagesManifest:
             )
             return {entry["name"] for entry in json.loads(result.stdout)}
 
-        assert selected("mcp-contracts/mcp-hackernews.json") == set()
+        assert selected("mcp-contracts/mcp-jina.json") == set()
         assert selected("test/test-mcp-smoke.sh") == set()
         assert selected("test/test-native-mcp-image-smoke.sh") == {
             "mcp-reddit",
@@ -277,10 +277,6 @@ class TestMCPPipelineRouting:
 
     def test_toolhive_changes_use_the_focused_workflow(self):
         assert self.selected("mcp-fleet.json") == {"mcp": False, "e2e": False}
-        assert self.selected("mcp-contracts/mcp-hackernews.json") == {
-            "mcp": False,
-            "e2e": False,
-        }
         assert self.selected("mcp-contracts/mcp-jina.json") == {
             "mcp": False,
             "e2e": False,

@@ -15,26 +15,6 @@
   },
   "servers": [
     {
-      "name": "mcp-hackernews",
-      "port": 19100,
-      "state": "ready",
-      "source": {"type": "npx", "package": "mcp-hacker-news", "version": "1.0.3"},
-      "contract": "mcp-contracts/mcp-hackernews.json",
-      "allow_tools": [
-        "getAskHNStories",
-        "getBestStories",
-        "getComments",
-        "getItem",
-        "getJobStories",
-        "getMaxItemId",
-        "getNewStories",
-        "getShowHNStories",
-        "getTopStories",
-        "getUpdates",
-        "getUser"
-      ]
-    },
-    {
       "name": "mcp-slack",
       "port": 19102,
       "state": "ready",

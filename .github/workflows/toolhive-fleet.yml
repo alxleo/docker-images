@@ -5,7 +5,6 @@ on:
     paths:
       - mcp-fleet.json
       - mcp-contracts/mcp-arxiv.json
-      - mcp-contracts/mcp-hackernews.json
       - mcp-contracts/mcp-jina.json
       - mcp-contracts/mcp-sequential-thinking.json
       - scripts/mcp-contract.py
@@ -18,7 +17,6 @@ on:
     paths:
       - mcp-fleet.json
       - mcp-contracts/mcp-arxiv.json
-      - mcp-contracts/mcp-hackernews.json
       - mcp-contracts/mcp-jina.json
       - mcp-contracts/mcp-sequential-thinking.json
       - scripts/mcp-contract.py

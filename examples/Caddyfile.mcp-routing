@@ -14,11 +14,11 @@
 # --- 1. Basic MCP route with health check ---
 #
 # handle_path strips the prefix before forwarding:
-#   GET /hackernews/ping → GET /ping on backend
-#   POST /hackernews/mcp → POST /mcp on backend
+#   GET /youtube/ping → GET /ping on backend
+#   POST /youtube/mcp → POST /mcp on backend
 
-handle_path /hackernews/* {
-	reverse_proxy mcp-hackernews:8080 {
+handle_path /youtube/* {
+	reverse_proxy mcp-youtube:8080 {
 		health_uri /ping
 		health_interval 60s
 		health_timeout 2s
@@ -75,7 +75,7 @@ request_header @mcp_post Accept "application/json, text/event-stream"
 
 handle /.well-known/mcp.json {
 	header Content-Type "application/json"
-	respond `{"services":{"hackernews":"/hackernews/","slack":"/slack/"}}` 200
+	respond `{"services":{"youtube":"/youtube/","slack":"/slack/"}}` 200
 }
 
 # --- 6. Health endpoint ---

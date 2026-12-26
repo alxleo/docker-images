@@ -40,7 +40,7 @@ def test_runtime_and_package_drift_fail_closed(fleet):
     assert any("differs from image manifest" in error for error in errors)
 
 
-@pytest.mark.parametrize("name", ["mcp-slack", "mcp-hackernews", "mcp-sequential-thinking"])
+@pytest.mark.parametrize("name", ["mcp-slack", "mcp-sequential-thinking"])
 def test_published_or_contracted_mcp_cannot_disappear_from_forward_fleet(fleet, name):
     changed = copy.deepcopy(fleet)
     changed["servers"] = [server for server in changed["servers"] if server["name"] != name]
@@ -140,29 +140,29 @@ def test_oci_source_can_be_overridden_for_exact_local_image_testing(fleet):
 
 
 def test_tool_override_is_rendered_as_repeated_filter_flags(fleet):
-    hackernews = next(server for server in fleet["servers"] if server["name"] == "mcp-hackernews")
+    arxiv = next(server for server in fleet["servers"] if server["name"] == "mcp-arxiv")
 
     argv = toolhive_fleet.workload_argv(
         fleet,
-        hackernews,
-        tools=["getTopStories", "getNewStories"],
+        arxiv,
+        tools=["list_papers", "search_papers"],
     )
 
     assert [argv[index + 1] for index, arg in enumerate(argv) if arg == "--tools"] == [
-        "getTopStories",
-        "getNewStories",
+        "list_papers",
+        "search_papers",
     ]
 
 
 def test_non_loopback_bind_requires_an_origin_allowlist(fleet):
-    hackernews = next(server for server in fleet["servers"] if server["name"] == "mcp-hackernews")
+    arxiv = next(server for server in fleet["servers"] if server["name"] == "mcp-arxiv")
 
     with pytest.raises(toolhive_fleet.FleetError, match="requires an allowed origin"):
-        toolhive_fleet.workload_argv(fleet, hackernews, host="172.20.0.1")
+        toolhive_fleet.workload_argv(fleet, arxiv, host="172.20.0.1")
 
     argv = toolhive_fleet.workload_argv(
         fleet,
-        hackernews,
+        arxiv,
         host="172.20.0.1",
         allowed_origins=["https://mcp.example.test"],
     )

@@ -35,10 +35,10 @@ x-common: &common
 
 services:
   # Simple service — no API key needed
-  mcp-hackernews:
+  mcp-youtube:
     <<: *common
-    image: ghcr.io/alxleo/mcp-hackernews:latest
-    container_name: mcp-hackernews
+    image: ghcr.io/alxleo/mcp-youtube:latest
+    container_name: mcp-youtube
     ports: ["127.0.0.1:8080:8080"]
 
   # Service with API key via Docker secret
