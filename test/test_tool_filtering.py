@@ -1,7 +1,7 @@
 """
 Tool filtering integration tests — FILTER_INCLUDE/EXCLUDE with live containers.
 
-Uses the hackernews MCP canary to validate that mcp-filter correctly
+Uses the Karakeep MCP image to validate that mcp-filter correctly
 includes/excludes tools from tools/list responses. Also tests Docker
 secret injection into environment variables.
 
@@ -16,12 +16,12 @@ import requests
 
 from conftest import extract_json_from_sse
 
-MCP_IMAGE = os.environ.get("TEST_MCP_IMAGE", "test-mcp-hackernews:latest")
+MCP_IMAGE = os.environ.get("TEST_MCP_IMAGE", "test-mcp-karakeep:latest")
 BASE_PORT = 18090
 
 
-def _build_hackernews_image():
-    """Build the hackernews canary image if not already available."""
+def _build_canary_image():
+    """Build the Karakeep image if not already available."""
     result = subprocess.run(
         ["docker", "image", "inspect", MCP_IMAGE],
         capture_output=True,
@@ -37,7 +37,7 @@ def _build_hackernews_image():
         [
             "docker", "build",
             "-f", f"{repo_root}/mcp/Dockerfile.npm",
-            "--build-arg", "MCP_PACKAGE=mcp-hacker-news@1.0.3",
+            "--build-arg", "MCP_PACKAGE=@karakeep/mcp@0.36.1",
             "-t", MCP_IMAGE,
             f"{repo_root}/mcp",
         ],
@@ -102,7 +102,7 @@ def _mcp_tools_list(port: int) -> list[str]:
 @pytest.fixture(scope="module", autouse=True)
 def _ensure_image():
     """Build the MCP canary image once per test module."""
-    _build_hackernews_image()
+    _build_canary_image()
 
 
 # =========================================================================

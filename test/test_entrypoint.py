@@ -96,18 +96,18 @@ class TestGetServerCommand:
         assert entrypoint.get_server_command() == "arxiv-mcp-server"
 
     def test_npm_with_bin_file(self, monkeypatch, tmp_path):
-        monkeypatch.setenv("MCP_PACKAGE_NAME", "mcp-hacker-news@1.0.3")
+        monkeypatch.setenv("MCP_PACKAGE_NAME", "@karakeep/mcp@0.36.1")
         bin_file = tmp_path / "mcp-bin-name"
-        bin_file.write_text("  mcp-hackernews  \n")
+        bin_file.write_text("  karakeep-mcp  \n")
         monkeypatch.setattr(entrypoint, "BIN_NAME_FILE", bin_file)
-        assert entrypoint.get_server_command() == "mcp-hackernews"
+        assert entrypoint.get_server_command() == "karakeep-mcp"
 
     def test_npm_fallback_unscoped(self, monkeypatch):
-        monkeypatch.setenv("MCP_PACKAGE_NAME", "mcp-hacker-news@1.0.3")
+        monkeypatch.setenv("MCP_PACKAGE_NAME", "simple-package@1.2.3")
         monkeypatch.setattr(
             entrypoint, "BIN_NAME_FILE", Path("/nonexistent/file")
         )
-        assert entrypoint.get_server_command() == "mcp-hacker-news"
+        assert entrypoint.get_server_command() == "simple-package"
 
     def test_npm_fallback_scoped(self, monkeypatch):
         monkeypatch.setenv("MCP_PACKAGE_NAME", "@upstash/context7-mcp@2.1.1")
@@ -142,7 +142,7 @@ class TestGetServerCommand:
 
 class TestBuildMCPCommand:
     def test_basic_command(self, monkeypatch):
-        monkeypatch.setenv("MCP_PACKAGE_NAME", "mcp-hacker-news@1.0.3")
+        monkeypatch.setenv("MCP_PACKAGE_NAME", "simple-package@1.2.3")
         monkeypatch.setattr(
             entrypoint, "BIN_NAME_FILE", Path("/nonexistent/file")
         )
@@ -155,10 +155,10 @@ class TestBuildMCPCommand:
         assert "--" in cmd
         # Server command follows the -- separator
         sep_idx = cmd.index("--")
-        assert cmd[sep_idx + 1] == "mcp-hacker-news"
+        assert cmd[sep_idx + 1] == "simple-package"
 
     def test_with_api_key(self, monkeypatch):
-        monkeypatch.setenv("MCP_PACKAGE_NAME", "mcp-hacker-news@1.0.3")
+        monkeypatch.setenv("MCP_PACKAGE_NAME", "simple-package@1.2.3")
         monkeypatch.setenv("MCP_API_KEY", "test-secret-key")
         monkeypatch.setattr(
             entrypoint, "BIN_NAME_FILE", Path("/nonexistent/file")
@@ -168,14 +168,14 @@ class TestBuildMCPCommand:
         assert cmd[cmd.index("--apiKey") + 1] == "test-secret-key"
 
     def test_with_filter(self, monkeypatch):
-        monkeypatch.setenv("MCP_PACKAGE_NAME", "mcp-hacker-news@1.0.3")
+        monkeypatch.setenv("MCP_PACKAGE_NAME", "simple-package@1.2.3")
         monkeypatch.setenv("FILTER_EXCLUDE", "dangerous_tool")
         monkeypatch.setattr(
             entrypoint, "BIN_NAME_FILE", Path("/nonexistent/file")
         )
         cmd = entrypoint.build_mcp_command()
         assert "--shell" not in cmd
-        # After --, the filter chain is: mcp-filter --exclude dangerous_tool -- mcp-hacker-news
+        # After --, the filter chain is: mcp-filter --exclude dangerous_tool -- simple-package
         sep_idx = cmd.index("--")
         after_sep = cmd[sep_idx + 1:]
         assert after_sep[0] == "mcp-filter"
@@ -184,7 +184,7 @@ class TestBuildMCPCommand:
         # Nested -- separates filter args from server command
         assert "--" in after_sep
         nested_sep = after_sep.index("--")
-        assert "mcp-hacker-news" in after_sep[nested_sep + 1:]
+        assert "simple-package" in after_sep[nested_sep + 1:]
 
     def test_complex_server_command_with_quotes(self, monkeypatch):
         """MCP_SERVER_COMMAND with quoted args (e.g., mcp-remote with headers) is split correctly."""
@@ -203,7 +203,7 @@ class TestBuildMCPCommand:
         assert after_sep[4] == "Authorization: Bearer ${JINA_API_KEY}"
 
     def test_custom_port(self, monkeypatch):
-        monkeypatch.setenv("MCP_PACKAGE_NAME", "mcp-hacker-news@1.0.3")
+        monkeypatch.setenv("MCP_PACKAGE_NAME", "simple-package@1.2.3")
         monkeypatch.setenv("MCP_PORT", "9090")
         monkeypatch.setattr(
             entrypoint, "BIN_NAME_FILE", Path("/nonexistent/file")

@@ -38,6 +38,7 @@ The previously published GHCR tags are available for existing pins. These images
 | `mcp-context7` | Use Context7's hosted MCP at `https://mcp.context7.com/mcp`, with the API key header or the provider's OAuth endpoint. [Context7 setup](https://github.com/upstash/context7/blob/master/packages/mcp/README.md) |
 | `mcp-exa` | Use Exa's hosted MCP at `https://mcp.exa.ai/mcp` for web search and page fetching. [Exa setup](https://exa.ai/docs/get-started/exa-mcp) |
 | `mcp-firecrawl` | Use Firecrawl's hosted MCP at `https://mcp.firecrawl.dev/v2/mcp` for scraping and crawling. [Firecrawl setup](https://docs.firecrawl.dev/mcp-server) |
+| `mcp-hackernews` | None. Nothing uses it. |
 | `mcp-jina` | Use Jina's hosted MCP at `https://mcp.jina.ai/v1`. `include_tools` can restrict it to reader and screenshot tools. [Jina setup](https://github.com/jina-ai/MCP) |
 | `mcp-sequential-thinking` | Run `@modelcontextprotocol/server-sequential-thinking` directly or via the ToolHive fleet. |
 | `mcp-tavily` | Use Tavily's hosted MCP at `https://mcp.tavily.com/mcp/` for search and extraction. [Tavily setup](https://docs.tavily.com/documentation/mcp) |
@@ -60,7 +61,7 @@ Custom servers can instead expose native Streamable HTTP. `mcp-reddit` does so o
 
 [`mcp-fleet.json`](mcp-fleet.json) describes MCP runtime configurations, including direct upstream connections and packages. It pins ToolHive, MCPJam, Node 26, Python 3.14, packages, ports, secret references, networks, mounts, and removal criteria for the workload that still depends on a legacy wrapper. Homelab can consume this catalog without inheriting image-generation or tool-filter logic; it remains responsible for secret values, host paths, Docker networks, supervision, and gateway exposure.
 
-The ToolHive plan runs Hacker News and Sequential Thinking directly from their pinned upstream packages. Their contracts remain here as runtime acceptance oracles. The Hacker News legacy proxy fixture remains in the end-to-end tests.
+The ToolHive plan runs Sequential Thinking directly from its pinned upstream package. Its contract remains here as a runtime acceptance oracle.
 
 Secret-bearing plans use ToolHive's read-only environment provider. Consumers set `TOOLHIVE_SECRETS_PROVIDER=environment` and expose only the named `TOOLHIVE_SECRET_*` variables to the ToolHive process; the catalog and rendered plan contain references, never values.
 
@@ -80,10 +81,10 @@ Run the live Docker oracle with the exact pinned ToolHive binary:
 
 ```bash
 just test-toolhive-fleet
-just test-toolhive-fleet replacements  # Hacker News + Sequential Thinking only
+just test-toolhive-fleet replacements  # Sequential Thinking only
 ```
 
-The live test runs the pinned Hacker News and Sequential Thinking packages on Node 26 and Arxiv on Python 3.14 through ToolHive, then connects Jina through ToolHive's native remote transport. It verifies their complete 11-, 1-, 19-, and 12-tool contracts, makes harmless calls against both retired-image replacements, and checks every handshake independently with MCPJam. The Hacker News lane also proves that an allow-list hides and rejects a blocked tool. It uses an isolated temporary ToolHive state directory and removes only its uniquely named test workloads.
+The live test runs the pinned Sequential Thinking package on Node 26 and Arxiv on Python 3.14 through ToolHive, then connects Jina through ToolHive's native remote transport. It verifies their complete 1-, 19-, and 12-tool contracts, makes a harmless call against Sequential Thinking, and checks every handshake independently with MCPJam. The Arxiv lane also proves that an allow-list hides and rejects a blocked tool. It uses an isolated temporary ToolHive state directory and removes only its uniquely named test workloads.
 
 The live fleet oracle uses deterministic tool contracts and MCPJam’s native `server probe` to verify initialization independently.
 
@@ -143,7 +144,7 @@ Build and exercise one custom image with the same pytest command CI uses, or one
 
 ```bash
 just test-image mcp-auth-proxy
-just test-image mcp-hackernews
+just test-image mcp-youtube
 ```
 
 Credential-free shared MCP images get a live initialize + `tools/list` smoke test. Secret-bearing images are built without starting by default; a manifest may declare obvious non-secret `smoke_env` fixtures when the server can safely initialize without contacting its upstream provider. Pull-request CI runs the same declared image checks and protocol smoke tests against the exact image it just built. MCPJam remains useful as an independent local or deployed protocol doctor when a server needs interactive inspection.
@@ -153,7 +154,7 @@ Smokeable MCP images may also declare a checked-in `contract`. The exact-image t
 ```bash
 python3 scripts/mcp-contract.py \
   --url http://127.0.0.1:8080/mcp \
-  --verify mcp-contracts/mcp-hackernews.json
+  --verify mcp-contracts/mcp-youtube.json
 ```
 
 Capture a reviewed baseline with `--capture <path>`. MCPJam's CLI is the independent protocol oracle (`server doctor`, `tools list`, and harmless `tools call`); the checked-in normalizer remains deterministic and dependency free.

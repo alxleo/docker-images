@@ -9,16 +9,16 @@ services:
       - ./Caddyfile.mcp-e2e:/etc/caddy/Caddyfile
       - caddy-data:/data
     depends_on:
-      mcp-hackernews:
+      mcp-karakeep:
         condition: service_started
 
-  # Test-only npm canary; this wrapper is not part of the published image fleet.
-  mcp-hackernews:
+  # Needs no credentials to initialize or list tools.
+  mcp-karakeep:
     build:
       context: ../mcp
       dockerfile: Dockerfile.npm
       args:
-        MCP_PACKAGE: mcp-hacker-news@1.0.3
+        MCP_PACKAGE: "@karakeep/mcp@0.36.1"
     environment:
       MCP_STARTUP_JITTER: "0"
 

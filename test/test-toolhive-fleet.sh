@@ -26,7 +26,6 @@ fi
 TOOLHIVE_VERSION=$("$JQ_BIN" -er '.toolhive_version' "$FLEET")
 MCPJAM_VERSION=$("$JQ_BIN" -er '.mcpjam_version' "$FLEET")
 WORKLOAD="docker-images-toolhive-test-$$"
-PORT="${TOOLHIVE_TEST_PORT:-19190}"
 TEMP_DIR=$(mktemp -d "${TMPDIR:-/tmp}/docker-images-toolhive.XXXXXX")
 CREATED_NETWORK=""
 export XDG_CONFIG_HOME="${TEMP_DIR}/config"
@@ -123,22 +122,6 @@ probe_workload() {
         "$JQ_BIN" -e '.status == "ready"' >/dev/null
 }
 
-run_hackernews() {
-    local args=(
-        --fleet "$FLEET" exec
-        --server mcp-hackernews
-        --thv-bin "$THV_BIN"
-        --name "$WORKLOAD"
-        --port "$PORT"
-    )
-    while (($#)); do
-        args+=(--tool "$1")
-        shift
-    done
-    python3 "${ROOT}/scripts/toolhive-fleet.py" "${args[@]}"
-    wait_for_workload
-}
-
 resolve_docker_host
 if [[ -z "${THV_BIN:-}" ]]; then
     download_toolhive
@@ -173,38 +156,6 @@ if [[ -n "${TOOLHIVE_REDDIT_IMAGE:-}" ]]; then
     exit 0
 fi
 
-run_hackernews
-python3 "${ROOT}/scripts/mcp-contract.py" \
-    --url "http://127.0.0.1:${PORT}/mcp" \
-    --verify "${ROOT}/mcp-contracts/mcp-hackernews.json"
-probe_workload
-
-python3 "${ROOT}/scripts/mcp-contract.py" \
-    --url "http://127.0.0.1:${PORT}/mcp" \
-    --call getTopStories --args-json '{"limit":1}'
-
-"$THV_BIN" rm "$WORKLOAD"
-run_hackernews getTopStories getNewStories
-FILTERED_LOCK="${TEMP_DIR}/filtered.json"
-python3 "${ROOT}/scripts/mcp-contract.py" \
-    --url "http://127.0.0.1:${PORT}/mcp" \
-    --capture "$FILTERED_LOCK"
-"$JQ_BIN" -e '
-    [.tools[].name] == ["getNewStories", "getTopStories"]
-' "$FILTERED_LOCK" >/dev/null
-
-HTTP_STATUS=$(curl -sS -o "${TEMP_DIR}/denied.json" -w '%{http_code}' \
-    -X POST "http://127.0.0.1:${PORT}/mcp" \
-    -H 'Content-Type: application/json' \
-    -H 'Accept: application/json, text/event-stream' \
-    --data '{"jsonrpc":"2.0","id":99,"method":"tools/call","params":{"name":"getBestStories","arguments":{}}}')
-test "$HTTP_STATUS" = 200
-"$JQ_BIN" -e '
-    .jsonrpc == "2.0" and .id == 99 and
-    .error.code == -32602 and .error.message == "tool not found"
-' "${TEMP_DIR}/denied.json" >/dev/null
-
-"$THV_BIN" rm "$WORKLOAD"
 WORKLOAD="${WORKLOAD}-sequential"
 PORT="${TOOLHIVE_SEQUENTIAL_TEST_PORT:-19193}"
 python3 "${ROOT}/scripts/toolhive-fleet.py" \
@@ -225,7 +176,7 @@ python3 "${ROOT}/scripts/mcp-contract.py" \
 
 "$THV_BIN" rm "$WORKLOAD"
 if [[ "$MODE" == "replacements" ]]; then
-    echo "PASS: ToolHive ${TOOLHIVE_VERSION} replacement contracts, MCPJam probes, filtering, and tools/call"
+    echo "PASS: ToolHive ${TOOLHIVE_VERSION} replacement contract, MCPJam probe, and tools/call"
     exit 0
 fi
 WORKLOAD="${WORKLOAD}-arxiv"
@@ -243,6 +194,35 @@ python3 "${ROOT}/scripts/mcp-contract.py" \
     --url "http://127.0.0.1:${PORT}/mcp" \
     --verify "${ROOT}/mcp-contracts/mcp-arxiv.json"
 probe_workload
+
+"$THV_BIN" rm "$WORKLOAD"
+python3 "${ROOT}/scripts/toolhive-fleet.py" \
+    --fleet "$FLEET" exec \
+    --server mcp-arxiv \
+    --thv-bin "$THV_BIN" \
+    --name "$WORKLOAD" \
+    --port "$PORT" \
+    --tool list_papers \
+    --tool search_papers
+wait_for_workload
+FILTERED_LOCK="${TEMP_DIR}/filtered.json"
+python3 "${ROOT}/scripts/mcp-contract.py" \
+    --url "http://127.0.0.1:${PORT}/mcp" \
+    --capture "$FILTERED_LOCK"
+"$JQ_BIN" -e '
+    [.tools[].name] == ["list_papers", "search_papers"]
+' "$FILTERED_LOCK" >/dev/null
+
+HTTP_STATUS=$(curl -sS -o "${TEMP_DIR}/denied.json" -w '%{http_code}' \
+    -X POST "http://127.0.0.1:${PORT}/mcp" \
+    -H 'Content-Type: application/json' \
+    -H 'Accept: application/json, text/event-stream' \
+    --data '{"jsonrpc":"2.0","id":99,"method":"tools/call","params":{"name":"list_watches","arguments":{}}}')
+test "$HTTP_STATUS" = 200
+"$JQ_BIN" -e '
+    .jsonrpc == "2.0" and .id == 99 and
+    .error.code == -32602 and .error.message == "tool not found"
+' "${TEMP_DIR}/denied.json" >/dev/null
 
 "$THV_BIN" rm "$WORKLOAD"
 WORKLOAD="${WORKLOAD}-jina"

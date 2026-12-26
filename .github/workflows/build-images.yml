@@ -413,10 +413,10 @@ jobs:
             "${contract_args[@]}" "${smoke_env[@]}"
 
   # Smoke test: validates entrypoint.py -> mcp-proxy -> MCP server chain
-  # Exercises the Hacker News npm fixture through the full MCP handshake.
+  # Exercises the Karakeep npm image through the full MCP handshake.
   # No API keys needed — initialize and tools/list work without auth.
   mcp-smoke-test:
-    name: MCP smoke (mcp-hackernews)
+    name: MCP smoke (mcp-karakeep)
     needs: mcp-images
     if: >-
       always() &&
@@ -431,14 +431,14 @@ jobs:
         with:
           context: mcp
           file: mcp/Dockerfile.npm
-          build-args: MCP_PACKAGE=mcp-hacker-news@1.0.3
+          build-args: MCP_PACKAGE=@karakeep/mcp@0.36.1
           platforms: linux/amd64
           push: false
           load: true
-          tags: test-mcp-hackernews:latest
+          tags: test-mcp-karakeep:latest
       - name: Start container
         env:
-          IMAGE_NAME: mcp-hackernews
+          IMAGE_NAME: mcp-karakeep
         run: |
           docker run -d --name "${IMAGE_NAME}" \
             -e MCP_STARTUP_JITTER=0 \
@@ -446,24 +446,24 @@ jobs:
             "test-${IMAGE_NAME}:latest"
       - name: Run smoke tests
         env:
-          IMAGE_NAME: mcp-hackernews
+          IMAGE_NAME: mcp-karakeep
         run: bash test/test-mcp-smoke.sh "${IMAGE_NAME}" 8080
       - name: Dump smoke logs on failure
         if: failure()
         env:
-          IMAGE_NAME: mcp-hackernews
+          IMAGE_NAME: mcp-karakeep
         run: docker logs "${IMAGE_NAME}" 2>&1 | tail -100
       - name: Cleanup smoke container
         if: always()
         env:
-          IMAGE_NAME: mcp-hackernews
+          IMAGE_NAME: mcp-karakeep
         run: docker rm -f "${IMAGE_NAME}" || true
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           enable-cache: false
       - name: Tool filtering + secret tests
         env:
-          TEST_MCP_IMAGE: test-mcp-hackernews:latest
+          TEST_MCP_IMAGE: test-mcp-karakeep:latest
         run: uv run --with pytest --with requests -- python -m pytest test/test_tool_filtering.py -v --tb=short
       - name: Dump remaining container logs on failure
         if: failure()
@@ -474,7 +474,7 @@ jobs:
           done
 
   # E2E stack test: full Caddy -> mcp-proxy -> MCP server contract validation
-  # Runs stock Caddy against the Hacker News fixture.
+  # Runs stock Caddy against the Karakeep npm image.
   # Tests: health endpoint contract (/ping), prefix stripping, MCP protocol
   # handshake, session headers, TLS with internal certs, service discovery.
   # This is the contract test that downstream repos (homelab) depend on.

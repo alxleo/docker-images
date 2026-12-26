@@ -1,7 +1,7 @@
 """
 MCP E2E stack tests — contract validation for downstream consumers.
 
-Tests the full Caddy → mcp-proxy → MCP server chain with the Hacker News npm fixture.
+Tests the full Caddy → mcp-proxy → MCP server chain with the Karakeep npm image.
 
 This is the contract test that downstream repos (homelab) depend on:
 - Health endpoint: GET /ping → 200 "pong"
@@ -26,14 +26,14 @@ _REPO_ROOT = Path(__file__).resolve().parent.parent
 _MCP_DEFAULTS = json.loads((_REPO_ROOT / "mcp-defaults.json").read_text())
 HEALTH_PATH = _MCP_DEFAULTS["health_path"]
 
-SERVICE = "hackernews"
+SERVICE = "karakeep"
 
 # Caddy admin API (health probe status)
 CADDY_ADMIN = f"http://localhost:{os.getenv('MCP_E2E_ADMIN_PORT', '2019')}"
 
 # Map from Caddy upstream address to service name for readable assertions
 EXPECTED_UPSTREAMS = {
-    "mcp-hackernews:8080": "hackernews",
+    "mcp-karakeep:8080": "karakeep",
 }
 
 
@@ -246,7 +246,7 @@ class TestCaddyfilePatterns:
     def test_pna_preflight(self, stack):
         """PNA preflight returns 204 with Allow-Private-Network header."""
         r = requests.options(
-            f"{stack['http_base']}/hackernews/mcp",
+            f"{stack['http_base']}/karakeep/mcp",
             headers={"Access-Control-Request-Private-Network": "true"},
             timeout=5,
         )
@@ -256,7 +256,7 @@ class TestCaddyfilePatterns:
     def test_pna_normal_options(self, stack):
         """Regular OPTIONS without PNA header does NOT get PNA response."""
         r = requests.options(
-            f"{stack['http_base']}/hackernews/mcp",
+            f"{stack['http_base']}/karakeep/mcp",
             timeout=5,
         )
         # Should not have the PNA allow header
@@ -265,7 +265,7 @@ class TestCaddyfilePatterns:
     def test_accept_header_fix(self, stack):
         """POST with Accept: */* still gets a valid MCP response."""
         r = requests.post(
-            f"{stack['http_base']}/hackernews/mcp",
+            f"{stack['http_base']}/karakeep/mcp",
             json={
                 "jsonrpc": "2.0",
                 "id": 99,
