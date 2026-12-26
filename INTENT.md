@@ -50,10 +50,3 @@ This repository publishes mutable `:latest` images consumed directly by homelab,
 
 - Q: Should local targeted builds reproduce multi-architecture publication? A: No. They use the Docker host's native architecture, matching CI's loaded test image while keeping feedback fast.
 - Q: Should CI bootstrap commands such as `sudo apt-get` run locally? A: No. Local prerequisites are explicit, and image tests need only uv and Docker on the host.
-
-## Fit with Wider Picture
-
-This is the first bounded slice of repository maintenance. It establishes a trustworthy, fast oracle before version updates, wrapper retirement, and service removal are attempted in later reviewable slices.
-
----
-*Intent captured: 2026-07-29* *Ready for planning: Yes*
