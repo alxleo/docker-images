@@ -17,7 +17,7 @@ Auto-discovered from `*/Dockerfile`. Per-image config in optional `.ci.json` fil
 | `mcp-openbb` | OpenBB native Streamable HTTP MCP with SEC, FRED, ECB, IMF, CBOE, Nasdaq, BLS, Federal Reserve, and Yahoo Finance extensions | OpenBB ships a native image with the same policy controls |
 | `transmute` | Transmute app runtime with household quality and retention defaults | Never (custom application) |
 | `open-terminal-opencode` | Upstream Open Terminal OpenShift image with the pinned OpenCode CLI for native ACP | An upstream Open Terminal OpenShift image includes OpenCode |
-| `jellyfin-plugins` | Checksum-pinned Jellyfin plugins for sign-in, skip intro and subtitles that an init container copies into place | The upstreams publish their plugins as images |
+| `jellyfin-plugins` | Checksum-pinned Jellyfin plugins for sign-in, skip intro, subtitles and online videos, with the programs they run, that an init container copies into place | The upstreams publish their plugins as images |
 
 ## Retired Images
 
