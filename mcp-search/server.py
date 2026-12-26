@@ -39,8 +39,9 @@ DAYS = {"day": 1, "week": 7, "month": 30, "year": 365}
 ORDER: tuple[Provider, ...] = ("keenable", "parallel", "exa", "tavily", "brave", "firecrawl", "tinyfish")
 # Seconds for all the providers together, and for the metasearch engine. Neither can use up the other's time.
 PROVIDERS_S, METASEARCH_S = 70, 25
-# Seconds each account but the last has on the `/search` route, whose caller soon stops waiting.
-STAND_IN_S = 2
+# On the `/search` route, whose caller soon stops waiting: seconds for everything, and for an account
+# that another provider can stand in for.
+HURRY_S, STAND_IN_S = 5.5, 2
 # Brave hosts no MCP and has no anonymous tier.
 BRAVE_URL = "https://api.search.brave.com/res/v1/web/search"
 # With an API key, these answer in one request instead of an MCP session, as plain results.
@@ -562,13 +563,14 @@ class SearchPool:
         objective: str,
         max_results: int,
         time_range: str | None = None,
-        each_s: float | None = None,
+        *,
+        hurry: bool = False,
     ) -> dict[str, Any]:
-        """One answer from the first slot that has one. `each_s` limits every slot but the last."""
+        """One answer from the first slot that has one. `hurry` is for a caller that soon stops waiting."""
         attempts: list[dict[str, object]] = []
         # Not asyncio.timeout: it cancels once, and the SDK can lose that while it closes a hung session.
-        with anyio.move_on_after(PROVIDERS_S) as budget:
-            for slot in slots:
+        with anyio.move_on_after(HURRY_S if hurry else PROVIDERS_S) as budget:
+            for n, slot in enumerate(slots):
                 # A key has no refreshed token to protect, so its searches can overlap.
                 async with nullcontext() if slot.direct else slot.lock:
                     if slot.until > time.monotonic():
@@ -580,8 +582,11 @@ class SearchPool:
                             arguments = direct_body(slot.provider, query, objective, max_results, time_range)
                         else:
                             arguments = arguments_for(slot.provider, query, objective, max_results)
+                        # Cut short only when another provider is ready: a slow answer beats none.
+                        now = time.monotonic()
+                        spare = hurry and any(s.provider != slot.provider and s.until <= now for s in slots[n + 1 :])
                         result = None
-                        with anyio.move_on_after(None if slot is slots[-1] else each_s):
+                        with anyio.move_on_after(STAND_IN_S if spare else None):
                             result = await call_provider(slot, arguments)
                     except Exception as exc:  # noqa: BLE001 - the SDK groups exceptions from several transports
                         failure = exception_failure(exc) or ("failed", 0)
@@ -679,7 +684,7 @@ async def search_one_provider(request: Request) -> JSONResponse:
     # Without an account there is nothing to ask, which is a choice and not a failure.
     if not slots:
         return JSONResponse({"results": []})
-    result = await accounts.ask(slots, query[:2000], query[:2000], 10, time_range, each_s=STAND_IN_S)
+    result = await accounts.ask(slots, query[:2000], query[:2000], 10, time_range, hurry=True)
     if "error" in result:
         return JSONResponse(result, 503)
     return JSONResponse(result["data"])

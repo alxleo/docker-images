@@ -36,8 +36,9 @@ when the first cannot answer. It takes the same bearer token as the MCP endpoint
 | --- | --- |
 | `provider` | One or more of `exa`, `firecrawl`, `parallel`, `tavily` and `tinyfish`, from accounts with an API key. Never answered by a provider it does not name |
 | `time_range` | Optional `day`, `week`, `month` or `year` |
-| An account is used up, failing, or silent for 2 seconds | The next account answers, then the next provider named. A silent one is left alone for a minute |
-| Every account used up or failing | HTTP 503 with the attempts |
+| An account is used up or failing | The next account answers, then the next provider named |
+| An account takes over 2 seconds, and another provider named is ready | The same, and the slow account is left alone for a minute |
+| Nothing has answered in 5.5 seconds, or every account is used up or failing | HTTP 503 with the attempts, and no more requests |
 | No account stored for any of them | An empty result list |
 
 Accounts are used in the order they are stored, so the second one starts when the

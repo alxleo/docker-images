@@ -409,6 +409,40 @@ def test_the_next_named_provider_stands_in_when_the_first_cannot_answer(monkeypa
     assert asked[3:] == ["api.parallel.ai"]
 
 
+@pytest.mark.parametrize("named", ["tavily", "tavily,exa"])
+def test_a_slow_account_is_not_cut_short_when_no_other_provider_is_ready(monkeypatch, connect, ask, named):
+    monkeypatch.setattr(server, "STAND_IN_S", 0.05)
+    asked = []
+
+    async def handler(request):
+        asked.append(request.url.host)
+        if request.url.host == "api.exa.ai":
+            return httpx2.Response(402)
+        await asyncio.sleep(0.2)
+        return httpx2.Response(200, json={"results": [{"title": "T", "url": "https://example.com"}]})
+
+    connect(handler)
+    ask("provider=exa&q=a")  # Uses up both Exa accounts.
+    asked.clear()
+    assert ask(f"provider={named}&q=b")[0] == 200
+    assert asked == ["api.tavily.com"]
+
+
+def test_the_route_stops_asking_once_its_caller_has_gone(monkeypatch, connect, ask):
+    monkeypatch.setattr(server, "HURRY_S", 0.25)
+    monkeypatch.setattr(server, "STAND_IN_S", 0.1)
+    asked = []
+
+    async def handler(request):
+        asked.append(request.url.host)
+        await asyncio.sleep(5)
+
+    connect(handler)
+    status, body = ask("provider=exa,parallel,tinyfish,tavily&q=a")
+    assert (status, [a["status"] for a in body["attempts"]]) == (503, ["too_slow", "too_slow", "out_of_time"])
+    assert asked == ["api.exa.ai", "api.exa.ai", "api.parallel.ai"]
+
+
 @pytest.mark.parametrize(
     "asked", ["provider=tavily", "q=a", "provider=exa,brave&q=a", "provider=exa&q=a&time_range=decade"]
 )
