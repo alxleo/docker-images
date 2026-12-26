@@ -20,7 +20,7 @@ WORKDIR /
 RUN apk add --no-cache python3 ca-certificates \
     && npm install -g mcp-proxy@6.11.8 mcp-filter@1.1.3 \
     && npm install --prefix /usr/local/lib/node_modules/mcp-filter --omit=dev --save-prod --save-exact \
-       minimatch@11.0.23 @modelcontextprotocol/sdk@1.32.3 \
+       minimatch@11.0.27 @modelcontextprotocol/sdk@1.32.3 \
     && rm -rf /root/.npm /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
 COPY --from=build /out/slack-mcp-server /usr/local/bin/slack-mcp-server
 COPY --from=ghcr.io/tarampampam/microcheck:1 /bin/httpcheck /bin/httpcheck
