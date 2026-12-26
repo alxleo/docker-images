@@ -25,14 +25,14 @@ def fleet():
 def test_fleet_covers_published_and_direct_repository_mcps(fleet):
     assert toolhive_fleet.validate_fleet(fleet) == []
     legacy = {server["name"] for server in fleet["servers"] if server["state"] == "legacy-wrapper"}
-    assert legacy == {"mcp-youtube", "mcp-zen"}
+    assert legacy == {"mcp-youtube"}
 
 
 def test_runtime_and_package_drift_fail_closed(fleet):
     changed = copy.deepcopy(fleet)
     changed["runtimes"]["npx"] = "node:26-slim"
-    brave = next(server for server in changed["servers"] if server["name"] == "mcp-brave")
-    brave["source"]["version"] = "1.0.0"
+    slack = next(server for server in changed["servers"] if server["name"] == "mcp-slack")
+    slack["source"]["version"] = "1.0.0"
 
     errors = toolhive_fleet.validate_fleet(changed)
 
@@ -40,7 +40,7 @@ def test_runtime_and_package_drift_fail_closed(fleet):
     assert any("differs from image manifest" in error for error in errors)
 
 
-@pytest.mark.parametrize("name", ["mcp-brave", "mcp-hackernews", "mcp-sequential-thinking"])
+@pytest.mark.parametrize("name", ["mcp-slack", "mcp-hackernews", "mcp-sequential-thinking"])
 def test_published_or_contracted_mcp_cannot_disappear_from_forward_fleet(fleet, name):
     changed = copy.deepcopy(fleet)
     changed["servers"] = [server for server in changed["servers"] if server["name"] != name]
@@ -53,8 +53,8 @@ def test_published_or_contracted_mcp_cannot_disappear_from_forward_fleet(fleet, 
 def test_duplicate_ports_and_unsafe_custom_network_are_rejected(fleet):
     changed = copy.deepcopy(fleet)
     changed["servers"][1]["port"] = changed["servers"][0]["port"]
-    searxng = next(server for server in changed["servers"] if server["name"] == "mcp-searxng")
-    searxng["isolate_network"] = True
+    reddit = next(server for server in changed["servers"] if server["name"] == "mcp-reddit")
+    reddit["isolate_network"] = True
 
     errors = toolhive_fleet.validate_fleet(changed)
 
@@ -63,20 +63,20 @@ def test_duplicate_ports_and_unsafe_custom_network_are_rejected(fleet):
 
 
 def test_plan_is_explicit_and_contains_only_secret_references(fleet):
-    brave = next(server for server in fleet["servers"] if server["name"] == "mcp-brave")
+    slack = next(server for server in fleet["servers"] if server["name"] == "mcp-slack")
 
-    argv = toolhive_fleet.workload_argv(fleet, brave)
+    argv = toolhive_fleet.workload_argv(fleet, slack)
 
     assert "--transport" in argv
     assert argv[argv.index("--transport") + 1] == "stdio"
     assert argv[argv.index("--runtime-image") + 1] == "node:26-alpine"
-    assert argv[argv.index("--secret") + 1] == "BRAVE_API_KEY,target=BRAVE_API_KEY"
+    assert argv[argv.index("--secret") + 1] == "SLACK_MCP_XOXP_TOKEN,target=SLACK_MCP_XOXP_TOKEN"
     assert not any("test-not-a-real-key" in arg for arg in argv)
 
-    plan = toolhive_fleet.render_plan(fleet, [brave])
+    plan = toolhive_fleet.render_plan(fleet, [slack])
     assert plan["environment"] == {
         "TOOLHIVE_SECRETS_PROVIDER": "environment",
-        "required_secret_variables": ["TOOLHIVE_SECRET_BRAVE_API_KEY"],
+        "required_secret_variables": ["TOOLHIVE_SECRET_SLACK_MCP_XOXP_TOKEN"],
     }
 
 
@@ -107,11 +107,11 @@ def test_jina_uses_direct_remote_with_secret_backed_authorization(fleet):
 
 
 def test_exec_requires_runtime_environment(fleet, monkeypatch):
-    searxng = next(server for server in fleet["servers"] if server["name"] == "mcp-searxng")
+    reddit = next(server for server in fleet["servers"] if server["name"] == "mcp-reddit")
     monkeypatch.delenv("SEARXNG_URL", raising=False)
 
     with pytest.raises(toolhive_fleet.FleetError, match="SEARXNG_URL is unset"):
-        toolhive_fleet.workload_argv(fleet, searxng, resolve_environment=True)
+        toolhive_fleet.workload_argv(fleet, reddit, resolve_environment=True)
 
 
 def test_oci_workloads_use_distinct_target_ports(fleet):

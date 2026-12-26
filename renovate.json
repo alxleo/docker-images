@@ -77,14 +77,6 @@
       "extractVersionTemplate": "^v(?<version>.+)$"
     },
     {
-      "customType": "regex",
-      "managerFilePatterns": ["/^mcp-fleet\\.json$/"],
-      "matchStrings": ["ghcr\\.io/alxleo/mcp-zen:(?<currentValue>[^\"]+)\""],
-      "depNameTemplate": "BeehiveInnovations/zen-mcp-server",
-      "datasourceTemplate": "github-tags",
-      "extractVersionTemplate": "^v(?<version>.+)$"
-    },
-    {
       "description": "ToolHive release that runs the fleet.",
       "customType": "regex",
       "managerFilePatterns": ["/^mcp-fleet\\.json$/"],

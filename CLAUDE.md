@@ -43,7 +43,7 @@ one file path inside the image (so a tool version bump expires it), plain
 | Type | How | Examples |
 |------|-----|---------|
 | **Custom images** | `*/Dockerfile` + pytest module + optional `.ci.json` | mcp-reddit, transmute |
-| **MCP images** | `mcp-images.json` -> purpose-fit Dockerfile | mcp-brave, mcp-slack |
+| **MCP images** | `mcp-images.json` -> purpose-fit Dockerfile | mcp-jira, mcp-slack |
 | **Patched upstream** | Clone at tag + minimal fix | mcp-auth-proxy (Alpine runtime — /bin/sh required by homelab compose) |
 
 ### Base Image Strategy
