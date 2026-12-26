@@ -206,3 +206,8 @@ def test_text_over_a_providers_limit_is_shortened_not_rejected():
     assert len(server.arguments_for("brave", query, objective, 1)["q"].split()) == 75
     assert len(server.arguments_for("brave", "x" * 2000, objective, 1)["q"]) == 600
     assert server.arguments_for("parallel", query, objective, 1)["objective"] == objective
+    assert len(server.direct_body("firecrawl", query, objective, 1, None)["query"]) == 500
+    assert len(server.direct_body("tinyfish", query, objective, 1, None)["purpose"]) == 2000
+    # The whole question still reaches Parallel, as the goal, when the keywords had to be cut.
+    parallel = server.direct_body("parallel", query, query, 1, None)
+    assert (len(parallel["search_queries"][0]), parallel["objective"]) == (200, query)

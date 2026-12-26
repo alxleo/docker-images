@@ -5,6 +5,7 @@ import importlib.util
 import json
 import sys
 import time
+from datetime import UTC, datetime, timedelta
 from functools import partial
 from pathlib import Path
 from urllib.parse import parse_qs
@@ -169,10 +170,10 @@ def test_http_status_still_selects_a_backup(connect, status, headers, expected, 
 
     connect(handler)
     account = server.Account.model_validate(
-        {"name": "keyed", "provider": "parallel", "billing_mode": "free", "api_key": "test-key"}
+        {"name": "keyed", "provider": "keenable", "billing_mode": "free", "api_key": "test-key"}
     )
     with pytest.raises(BaseException) as caught:
-        asyncio.run(server.call_provider(server.Slot("parallel", "keyed", account), {"objective": "q"}))
+        asyncio.run(server.call_provider(server.Slot("keenable", "keyed", account), {"query": "q"}))
     assert server.exception_failure(caught.value) == expected
 
 
@@ -248,10 +249,151 @@ def test_direct_requests_carry_only_what_each_provider_accepts(connect, ask):
     assert sent["api.tavily.com"] == {"query": '"a"', "max_results": 10, "search_depth": "basic", "time_range": "week"}
 
 
+@pytest.mark.parametrize(
+    ("provider", "key_header", "answer", "published", "expected"),
+    [
+        (
+            "firecrawl",
+            ("authorization", "Bearer firecrawl-key-1"),
+            lambda hit: {"success": True, "data": {"web": [hit | {"description": "found"}]}},
+            None,
+            {"query": '"a" é', "limit": 10, "highlights": {"maxCharacters": 1200}, "tbs": "qdr:w"},
+        ),
+        (
+            "parallel",
+            ("x-api-key", "parallel-key-1"),
+            lambda hit: {"results": [hit | {"excerpts": ["found"], "publish_date": "2004-05-06"}]},
+            "2004-05-06",
+            {
+                "search_queries": ['"a" é'],
+                "mode": "fast",
+                "max_chars_total": 12000,
+                "advanced_settings": {
+                    "max_results": 10,
+                    "source_policy": {"after_date": (datetime.now(UTC) - timedelta(days=7)).date().isoformat()},
+                },
+            },
+        ),
+        (
+            "tinyfish",
+            ("x-api-key", "tinyfish-key-1"),
+            lambda hit: {"results": [hit | {"snippet": "found", "date": "2004-05-06"}]},
+            "2004-05-06",
+            {"query": '"a" é', "recency_minutes": "10080"},
+        ),
+    ],
+    ids=["firecrawl", "parallel", "tinyfish"],
+)
+def test_each_documented_request_and_answer(connect, ask, provider, key_header, answer, published, expected):
+    seen = []
+
+    def handler(request):
+        seen.append(request)
+        return httpx2.Response(200, json=answer({"title": "T", "url": "https://example.com"}))
+
+    connect(handler)
+    found = {"title": "T", "url": "https://example.com", "content": "found", "published": published}
+    assert ask(f"provider={provider}&q=%22a%22+%C3%A9&time_range=week") == (200, {"results": [found]})
+
+    [request] = seen
+    assert str(request.url.copy_with(query=None)).rstrip("/") == server.DIRECT_URLS[provider]
+    # Firecrawl answers from the anonymous allowance when the key is in any other header.
+    assert request.headers[key_header[0]] == key_header[1]
+    assert (json.loads(request.content) if request.method == "POST" else dict(request.url.params)) == expected
+
+
+FALLBACK = "http://metasearch.example/search"
+
+
+def test_the_fallback_answers_when_every_provider_fails(monkeypatch, connect):
+    monkeypatch.setenv("SEARCH_FALLBACK_URL", FALLBACK)
+    asked = []
+
+    def handler(request):
+        if request.url.host != "metasearch.example":
+            return httpx2.Response(500)
+        asked.append(dict(request.url.params))
+        hits = [{"title": f"T{n}", "url": f"https://example.com/{n}", "content": "C"} for n in range(9)]
+        return httpx2.Response(200, json={"results": hits})
+
+    connect(handler)
+    result = asyncio.run(server.SearchPool([]).search("a & b", "goal", 3))
+
+    assert asked == [{"q": "a & b", "format": "json"}]
+    assert (result["provider"], len(result["data"]["results"])) == ("fallback", 3)
+    assert {attempt["status"] for attempt in result["attempts"]} == {"failed"}
+
+
+def test_a_provider_that_hangs_leaves_the_fallback_its_time(monkeypatch, connect):
+    monkeypatch.setenv("SEARCH_FALLBACK_URL", FALLBACK)
+    monkeypatch.setattr(server, "PROVIDERS_S", 0.2)
+    searched = []
+
+    async def handler(request):
+        if request.url.host == "metasearch.example":
+            return httpx2.Response(200, json={"results": [{"title": "T", "url": "https://example.com"}]})
+        search = request.method == "POST" and json.loads(request.content)["method"] == "tools/call"
+        if search:
+            searched.append(request.url.host)
+        if search or request.method == "DELETE":
+            # The session hangs as it closes too, so a timeout arrives after the search was cancelled.
+            await asyncio.sleep(0.5)
+            raise httpx2.ReadTimeout("no answer", request=request)
+        response = mcp_response(request)
+        response.headers["mcp-session-id"] = "s"
+        return response
+
+    connect(handler)
+    result = asyncio.run(server.SearchPool([]).search("q", "q", 3))
+
+    assert len(searched) == 1
+    assert (result["provider"], [a["status"] for a in result["attempts"]]) == ("fallback", ["out_of_time"])
+
+
+def test_the_fallback_is_never_asked_for_one_providers_results(monkeypatch, connect, ask):
+    # The fallback itself uses this route, so asking it back would never end.
+    monkeypatch.setenv("SEARCH_FALLBACK_URL", FALLBACK)
+    asked = set()
+
+    def handler(request):
+        asked.add(request.url.host)
+        return httpx2.Response(500)
+
+    connect(handler)
+    assert ask("provider=tinyfish&q=a")[0] == 503
+    assert asked == {"api.search.tinyfish.ai"}
+
+
+@pytest.mark.parametrize("reply", [httpx2.Response(502), httpx2.Response(200, json={"results": []})])
+def test_a_fallback_without_results_is_reported_as_a_failure(monkeypatch, connect, reply):
+    monkeypatch.setenv("SEARCH_FALLBACK_URL", FALLBACK)
+    connect(lambda request: reply if request.url.host == "metasearch.example" else httpx2.Response(500))
+    result = asyncio.run(server.SearchPool([]).search("q", "q", 3))
+    assert "error" in result
+    assert result["attempts"][-1] == {"provider": "fallback", "account": "none", "status": "failed"}
+
+
 @pytest.mark.parametrize("asked", ["provider=tavily", "provider=brave&q=a", "provider=exa&q=a&time_range=decade"])
 def test_a_request_the_route_cannot_answer_reaches_no_provider(connect, ask, asked):
     connect(lambda _request: pytest.fail("a provider was asked"))
     assert ask(asked)[0] == 400
+
+
+@pytest.mark.parametrize(
+    ("details", "status", "seconds"),
+    [({"reason": "free_allowance_exhausted"}, "quota_exhausted", 3600), ({"limit": 30}, "rate_limited", 60)],
+)
+def test_tinyfish_waits_longer_for_a_used_up_day_than_a_busy_minute(connect, ask, details, status, seconds):
+    refusal = {"error": {"code": "RATE_LIMIT_EXCEEDED", "message": "limit", "details": details}}
+    connect(lambda _request: httpx2.Response(429, json=refusal))
+    [first, second] = ask("provider=tinyfish&q=a")[1]["attempts"]
+    assert first == {
+        "provider": "tinyfish",
+        "account": "tinyfish_1",
+        "status": status,
+        "retry_after_seconds": seconds,
+    }
+    assert second["account"] == "tinyfish_2"
 
 
 def brave_slot():
