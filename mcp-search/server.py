@@ -6,6 +6,7 @@ import asyncio
 import hashlib
 import hmac
 import json
+import logging
 import os
 import re
 import time
@@ -665,6 +666,8 @@ def configured_pool() -> SearchPool:
 
 # At INFO, the HTTP client logs every address it asks, and some hold the query.
 mcp = MCPServer("automatic-search", version="0.1.0", log_level="WARNING")
+# A reply that does not parse is logged whole, and it can repeat the query. `note` reports the failure.
+logging.getLogger("mcp.client.streamable_http").setLevel(logging.CRITICAL)
 pool: SearchPool | None = None
 
 
