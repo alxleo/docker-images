@@ -35,35 +35,11 @@
       ]
     },
     {
-      "name": "mcp-brave",
-      "port": 19101,
-      "state": "ready",
-      "source": {"type": "npx", "package": "@brave/brave-search-mcp-server", "version": "2.2.0"},
-      "secrets": [{"name": "BRAVE_API_KEY", "target": "BRAVE_API_KEY"}]
-    },
-    {
       "name": "mcp-slack",
       "port": 19102,
       "state": "ready",
       "source": {"type": "npx", "package": "slack-mcp-server", "version": "1.3.0"},
       "secrets": [{"name": "SLACK_MCP_XOXP_TOKEN", "target": "SLACK_MCP_XOXP_TOKEN"}]
-    },
-    {
-      "name": "mcp-searxng",
-      "port": 19105,
-      "state": "ready",
-      "source": {"type": "npx", "package": "mcp-searxng", "version": "2.15.0"},
-      "environment": [{"name": "SEARXNG_URL", "required": true}],
-      "network": "mcp-network",
-      "isolate_network": false,
-      "contract": "mcp-contracts/mcp-searxng.json",
-      "allow_tools": [
-        "reverse_image_search",
-        "searxng_instance_info",
-        "searxng_search_suggestions",
-        "searxng_web_search",
-        "web_url_read"
-      ]
     },
     {
       "name": "mcp-sequential-thinking",
@@ -170,39 +146,6 @@
         "semantic_search",
         "unwatch_topic",
         "watch_topic"
-      ]
-    },
-    {
-      "name": "mcp-zen",
-      "port": 19113,
-      "state": "legacy-wrapper",
-      "remove_when": "the Git dependency is represented by a locked Python project",
-      "source": {"type": "oci", "image": "ghcr.io/alxleo/mcp-zen:9.8.2", "target_port": 29113},
-      "environment": [{"name": "MCP_PORT", "value": "29113"}],
-      "secrets": [
-        {"name": "GOOGLE_API_KEY", "target": "GOOGLE_API_KEY"},
-        {"name": "OPENAI_API_KEY", "target": "OPENAI_API_KEY"}
-      ],
-      "contract": "mcp-contracts/mcp-zen.json",
-      "allow_tools": [
-        "analyze",
-        "apilookup",
-        "challenge",
-        "chat",
-        "clink",
-        "codereview",
-        "consensus",
-        "debug",
-        "docgen",
-        "listmodels",
-        "planner",
-        "precommit",
-        "refactor",
-        "secaudit",
-        "testgen",
-        "thinkdeep",
-        "tracer",
-        "version"
       ]
     },
     {

@@ -27,6 +27,9 @@ images receive no new builds or security updates.
 | Image | Replacement |
 |-------|-------------|
 | `reading-room-runner` | Use the common `arc-runner` image. |
+| `mcp-brave` | Use `mcp-search`, which can ask Brave, or `@brave/brave-search-mcp-server` directly. |
+| `mcp-searxng` | Ask SearXNG's own JSON API. |
+| `mcp-zen` | None. Nothing used it. |
 | `jellyfin-sso` | Use `jellyfin-plugins`, which holds the same plugin under `/plugins/sso`. |
 | `bookorbit-mcp` | The upstream Docker Hub image supports amd64 and arm64 from v0.6.3. Set `BOOKORBIT_READ_ONLY=true` to retain read-only mode. |
 | `caddy-cloudflare` | The routing tests use stock Caddy. Deployments that use plugins need their own module build. |
@@ -98,7 +101,7 @@ FinRobot state persists under `/home/app/.finrobot`, with
 [`mcp-fleet.json`](mcp-fleet.json) describes MCP runtime configurations, including
 direct upstream connections and packages. It pins ToolHive, MCPJam, Node 26,
 Python 3.14, packages, ports, secret references, networks, mounts, and removal
-criteria for the two workloads that still depend on a legacy wrapper. Homelab can consume this
+criteria for the workload that still depends on a legacy wrapper. Homelab can consume this
 catalog without inheriting image-generation or tool-filter logic; it remains
 responsible for secret values, host paths, Docker networks, supervision, and
 gateway exposure.

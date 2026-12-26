@@ -7,16 +7,6 @@
     "description": "Hacker News API via MCP"
   },
   {
-    "name": "mcp-brave",
-    "dockerfile": "Dockerfile.npm",
-    "build_args": "MCP_PACKAGE=@brave/brave-search-mcp-server@2.2.0",
-    "tag": "2.2.0",
-    "description": "Web search via Brave Search API (official)",
-    "secrets": [
-      "BRAVE_API_KEY"
-    ]
-  },
-  {
     "name": "mcp-slack",
     "dockerfile": "Dockerfile.slack",
     "build_args": "SLACK_MCP_VERSION=1.3.0",
@@ -25,14 +15,6 @@
     "secrets": [
       "SLACK_MCP_XOXP_TOKEN"
     ]
-  },
-  {
-    "name": "mcp-searxng",
-    "dockerfile": "Dockerfile.npm",
-    "build_args": "MCP_PACKAGE=mcp-searxng@2.15.0",
-    "tag": "2.15.0",
-    "description": "Self-hosted metasearch via SearXNG",
-    "contract": "mcp-contracts/mcp-searxng.json"
   },
   {
     "name": "mcp-confluence",
@@ -67,25 +49,6 @@
     "contract": "mcp-contracts/mcp-youtube.json",
     "test_commands": [
       "docker run --rm --entrypoint python3 \"$IMAGE_REF\" -c \"from importlib.metadata import version; assert version('mcp').startswith('2.'); from mcp.server.mcpserver import MCPServer\""
-    ]
-  },
-  {
-    "name": "mcp-zen",
-    "dockerfile": "Dockerfile.python",
-    "build_args": "MCP_PACKAGE=git+https://github.com/BeehiveInnovations/zen-mcp-server.git@v9.8.2\nMCP_ENTRYPOINT=pal-mcp-server",
-    "tag": "9.8.2",
-    "description": "Multi-model AI orchestrator (Gemini, OpenAI)",
-    "contract": "mcp-contracts/mcp-zen.json",
-    "test_commands": [
-      "docker run --rm --entrypoint python3 \"$IMAGE_REF\" -c \"from importlib.metadata import version; assert version('mcp').startswith('1.'); from mcp.server import Server; assert hasattr(Server, 'list_tools')\""
-    ],
-    "smoke_env": [
-      "GOOGLE_API_KEY=test-not-a-real-key",
-      "OPENAI_API_KEY=test-not-a-real-key"
-    ],
-    "secrets": [
-      "GOOGLE_API_KEY",
-      "OPENAI_API_KEY"
     ]
   },
   {

@@ -75,7 +75,7 @@ request_header @mcp_post Accept "application/json, text/event-stream"
 
 handle /.well-known/mcp.json {
 	header Content-Type "application/json"
-	respond `{"services":{"hackernews":"/hackernews/","brave":"/brave/"}}` 200
+	respond `{"services":{"hackernews":"/hackernews/","slack":"/slack/"}}` 200
 }
 
 # --- 6. Health endpoint ---
