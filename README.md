@@ -21,8 +21,7 @@ Auto-discovered from `*/Dockerfile`. Per-image config in optional `.ci.json` fil
 
 ## Retired Images
 
-The previously published GHCR tags are available for existing pins. These
-images receive no new builds or security updates.
+The previously published GHCR tags are available for existing pins. These images receive no new builds or security updates.
 
 | Image | Replacement |
 |-------|-------------|
@@ -46,79 +45,26 @@ images receive no new builds or security updates.
 
 ## MCP Service Images
 
-The build matrix reads [`mcp-images.json`](mcp-images.json).
-The shared legacy images follow this pattern:
+The build matrix reads [`mcp-images.json`](mcp-images.json). The shared legacy images follow this pattern:
 - npm-based: `mcp/Dockerfile.npm` | Python-based: `mcp/Dockerfile.python`
 - Shared `mcp/entrypoint.py` handles mcp-proxy startup, tool filtering, and secret injection
 - Health: `GET /ping` on port `8080` (from `mcp-proxy`, validated by CI)
 
-Custom servers can instead expose native Streamable HTTP. `mcp-reddit` does so
-on `/mcp`, with protocol-aware image tests and no Node.js proxy or filter
-packages.
+Custom servers can instead expose native Streamable HTTP. `mcp-reddit` does so on `/mcp`, with protocol-aware image tests and no Node.js proxy or filter packages.
 
-`mcp-openbb` runs the upstream `openbb-mcp` launcher on port `8080` at `/mcp`.
-It pins Core/MCP 2.0.1, the SEC/FRED/ECB/CBOE/Nasdaq/BLS/Federal Reserve
-extensions at 2.0.0, Yahoo Finance at 2.1.0, and IMF at 3.0.0. The runtime allow-list is
-`bls,cboe,ecb,federal_reserve,fred,imf,nasdaq,sec,yfinance`; CLI tools, bundled skills,
-`run_pipeline`, and `install_skill` are disabled. OpenBB state lives under
-`/home/app/.openbb_platform`; `/cache`, `/data`, and `/tmp` are writable for
-runtime mounts. CBOE and Nasdaq use OpenBB's native
-`preferences.cache_directory` setting and write their SQLite response caches
-under `/cache/http`; BLS metadata is shipped in the package and its request
-memoization is in memory. The default image settings point
-`cache_directory` to `/cache` and `data_directory` to `/data`; homelab may
-project `user_settings.json` at `/home/app/.openbb_platform/user_settings.json`
-with the same preferences plus provider credentials. Credentials and provider
-settings belong in homelab-projected files rather than the image.
-The pinned BLS 2.0.0 series fetcher inherits mandatory credential validation,
-despite upstream documentation describing the key as optional. Keyless metadata
-search works; series retrieval needs a BLS key or a supported upstream fix.
-Start it with `--app /opt/openbb-research/integration.py` and add `research` to the
-allowed and default tool categories for two keyless UK tools: Bank of England gilt
-curves and iShares gilt fund profiles.
+`mcp-openbb` runs the upstream `openbb-mcp` launcher on port `8080` at `/mcp`. It pins Core/MCP 2.0.1, the SEC/FRED/ECB/CBOE/Nasdaq/BLS/Federal Reserve extensions at 2.0.0, Yahoo Finance at 2.1.0, and IMF at 3.0.0. The runtime allow-list is `bls,cboe,ecb,federal_reserve,fred,imf,nasdaq,sec,yfinance`; CLI tools, bundled skills, `run_pipeline`, and `install_skill` are disabled. OpenBB state lives under `/home/app/.openbb_platform`; `/cache`, `/data`, and `/tmp` are writable for runtime mounts. CBOE and Nasdaq use OpenBB's native `preferences.cache_directory` setting and write their SQLite response caches under `/cache/http`; BLS metadata is shipped in the package and its request memoization is in memory. The default image settings point `cache_directory` to `/cache` and `data_directory` to `/data`; homelab may project `user_settings.json` at `/home/app/.openbb_platform/user_settings.json` with the same preferences plus provider credentials. Credentials and provider settings belong in homelab-projected files rather than the image. The pinned BLS 2.0.0 series fetcher inherits mandatory credential validation, despite upstream documentation describing the key as optional. Keyless metadata search works; series retrieval needs a BLS key or a supported upstream fix. Start it with `--app /opt/openbb-research/integration.py` and add `research` to the allowed and default tool categories for two keyless UK tools: Bank of England gilt curves and iShares gilt fund profiles.
 
-`finrobot-mcp` uses the FinRobot V2 source at commit
-`2717499b8e30f242640af08c4ad9afd1113c2d45`. Run the same image with `api` for
-the native `finrobot.server:app` on port `8000`, or `mcp` for the thin FastMCP
-OpenAPI facade on port `8080` at `/mcp`. FinRobot dependencies use this image's
-frozen compatibility lockfile. Its allow-list contains compute POSTs,
-run creation/status reads, and artifact reads; settings, secrets, chat,
-coverage mutations, cancellation, deletion, and viewed-state writes are
-excluded. `runs_create` starts persistent research and LLM/provider work;
-callers must be trusted and deployment must limit the model consumer's scope
-and budget. `FINROBOT_API_URL` selects the API endpoint and
-`FINROBOT_CAPABILITY_TOKEN` is forwarded as `Authorization: Bearer ...` and
-`FINROBOT_API_HOST_HEADER` defaults to `127.0.0.1` for FinRobot's host allow-list.
-The MCP facade requires a separate `FINROBOT_MCP_TOKEN` bearer credential;
-the API capability stays private to FinRobot. Deploy the facade behind the
-finance gateway, which supplies the MCP credential after authorizing its client.
-FinRobot state persists under `/home/app/.finrobot`, with
-`FINROBOT_CACHE_DB_PATH` defaulting to `/cache/finrobot/data_cache.db`; mount
-`.secrets` and `settings.json` there from homelab infrastructure.
+`finrobot-mcp` uses the FinRobot V2 source at commit `2717499b8e30f242640af08c4ad9afd1113c2d45`. Run the same image with `api` for the native `finrobot.server:app` on port `8000`, or `mcp` for the thin FastMCP OpenAPI facade on port `8080` at `/mcp`. FinRobot dependencies use this image's frozen compatibility lockfile. Its allow-list contains compute POSTs, run creation/status reads, and artifact reads; settings, secrets, chat, coverage mutations, cancellation, deletion, and viewed-state writes are excluded. `runs_create` starts persistent research and LLM/provider work; callers must be trusted and deployment must limit the model consumer's scope and budget. `FINROBOT_API_URL` selects the API endpoint and `FINROBOT_CAPABILITY_TOKEN` is forwarded as `Authorization: Bearer ...` and `FINROBOT_API_HOST_HEADER` defaults to `127.0.0.1` for FinRobot's host allow-list. The MCP facade requires a separate `FINROBOT_MCP_TOKEN` bearer credential; the API capability stays private to FinRobot. Deploy the facade behind the finance gateway, which supplies the MCP credential after authorizing its client. FinRobot state persists under `/home/app/.finrobot`, with `FINROBOT_CACHE_DB_PATH` defaulting to `/cache/finrobot/data_cache.db`; mount `.secrets` and `settings.json` there from homelab infrastructure.
 
 ## ToolHive MCP Fleet
 
-[`mcp-fleet.json`](mcp-fleet.json) describes MCP runtime configurations, including
-direct upstream connections and packages. It pins ToolHive, MCPJam, Node 26,
-Python 3.14, packages, ports, secret references, networks, mounts, and removal
-criteria for the workload that still depends on a legacy wrapper. Homelab can consume this
-catalog without inheriting image-generation or tool-filter logic; it remains
-responsible for secret values, host paths, Docker networks, supervision, and
-gateway exposure.
+[`mcp-fleet.json`](mcp-fleet.json) describes MCP runtime configurations, including direct upstream connections and packages. It pins ToolHive, MCPJam, Node 26, Python 3.14, packages, ports, secret references, networks, mounts, and removal criteria for the workload that still depends on a legacy wrapper. Homelab can consume this catalog without inheriting image-generation or tool-filter logic; it remains responsible for secret values, host paths, Docker networks, supervision, and gateway exposure.
 
-The ToolHive plan runs Hacker News and Sequential Thinking directly from their
-pinned upstream packages. Their contracts remain here as runtime acceptance
-oracles. The Hacker News legacy proxy fixture remains in the end-to-end tests.
+The ToolHive plan runs Hacker News and Sequential Thinking directly from their pinned upstream packages. Their contracts remain here as runtime acceptance oracles. The Hacker News legacy proxy fixture remains in the end-to-end tests.
 
-Secret-bearing plans use ToolHive's read-only environment provider. Consumers
-set `TOOLHIVE_SECRETS_PROVIDER=environment` and expose only the named
-`TOOLHIVE_SECRET_*` variables to the ToolHive process; the catalog and rendered
-plan contain references, never values.
+Secret-bearing plans use ToolHive's read-only environment provider. Consumers set `TOOLHIVE_SECRETS_PROVIDER=environment` and expose only the named `TOOLHIVE_SECRET_*` variables to the ToolHive process; the catalog and rendered plan contain references, never values.
 
-Where a reviewed contract lock exists, its tool names are also the fleet's
-explicit ToolHive allow-list. Changing the exposed surface therefore requires
-one reviewable change to both the lock and catalog instead of an opaque
-`FILTER_INCLUDE` or `FILTER_EXCLUDE` value inside a container.
+Where a reviewed contract lock exists, its tool names are also the fleet's explicit ToolHive allow-list. Changing the exposed surface therefore requires one reviewable change to both the lock and catalog instead of an opaque `FILTER_INCLUDE` or `FILTER_EXCLUDE` value inside a container.
 
 Validate the catalog and render a consumer-neutral execution plan:
 
@@ -128,9 +74,7 @@ python3 scripts/toolhive-fleet.py plan
 python3 scripts/toolhive-fleet.py endpoints
 ```
 
-Local plans bind to loopback. A containerized gateway can render the same
-fleet for its Docker bridge address with `--host`; non-loopback plans fail
-closed unless at least one `--allowed-origin` is supplied.
+Local plans bind to loopback. A containerized gateway can render the same fleet for its Docker bridge address with `--host`; non-loopback plans fail closed unless at least one `--allowed-origin` is supplied.
 
 Run the live Docker oracle with the exact pinned ToolHive binary:
 
@@ -139,22 +83,11 @@ just test-toolhive-fleet
 just test-toolhive-fleet replacements  # Hacker News + Sequential Thinking only
 ```
 
-The live test runs the pinned Hacker News and Sequential Thinking packages on
-Node 26 and Arxiv on Python 3.14 through ToolHive, then connects Jina through
-ToolHive's native remote transport. It verifies their complete 11-, 1-, 19-,
-and 12-tool contracts, makes harmless calls against both retired-image
-replacements, and checks every handshake independently with MCPJam. The Hacker
-News lane also proves that an allow-list hides and rejects a blocked tool. It
-uses an isolated temporary ToolHive state directory and removes only its
-uniquely named test workloads.
+The live test runs the pinned Hacker News and Sequential Thinking packages on Node 26 and Arxiv on Python 3.14 through ToolHive, then connects Jina through ToolHive's native remote transport. It verifies their complete 11-, 1-, 19-, and 12-tool contracts, makes harmless calls against both retired-image replacements, and checks every handshake independently with MCPJam. The Hacker News lane also proves that an allow-list hides and rejects a blocked tool. It uses an isolated temporary ToolHive state directory and removes only its uniquely named test workloads.
 
-The live fleet oracle uses deterministic tool contracts and MCPJam’s native
-`server probe` to verify initialization independently.
+The live fleet oracle uses deterministic tool contracts and MCPJam’s native `server probe` to verify initialization independently.
 
-Jina is direct-remote and no longer uses `mcp-remote`. Its ToolHive secret
-`JINA_API_KEY` holds the bare key. ToolHive adds the `Bearer` prefix and skips
-OAuth discovery, and the credential stays out of the catalog, command line, and
-persisted workload configuration.
+Jina is direct-remote and no longer uses `mcp-remote`. Its ToolHive secret `JINA_API_KEY` holds the bare key. ToolHive adds the `Bearer` prefix and skips OAuth discovery, and the credential stays out of the catalog, command line, and persisted workload configuration.
 
 ## Adding a New Image
 
@@ -170,24 +103,16 @@ That's it. The CI auto-discovers images from `*/Dockerfile`. Optional `.ci.json`
 }
 ```
 
-Conventions (no `.ci.json` needed): platforms=linux/amd64+linux/arm64,
-tag=latest. Use `watch_paths` for files outside the image context whose changes
-require that image's build and tests.
+Conventions (no `.ci.json` needed): platforms=linux/amd64+linux/arm64, tag=latest. Use `watch_paths` for files outside the image context whose changes require that image's build and tests.
 
-Tests live beside the Dockerfile in `my-image/test_my_image.py`, a pytest module
-that CI runs natively on each architecture against the image it just built:
+Tests live beside the Dockerfile in `my-image/test_my_image.py`, a pytest module that CI runs natively on each architecture against the image it just built:
 
 ```python
 def test_tool_starts_unprivileged(docker, image_ref):
     docker.run(*docker.HARDENED, "--entrypoint", "tool", image_ref, "--version")
 ```
 
-The fixtures in the root `conftest.py` are `image_ref` (the build under test,
-never a published fallback) and `docker`. `docker.run`, `docker.start` (a
-detached container to `exec` into, removed at teardown) and `docker.host` (a
-compose stack or repository script) fail with the command's full output. Every
-`docker run` flag is written in the test, so the hardening a check depends on
-sits next to it.
+The fixtures in the root `conftest.py` are `image_ref` (the build under test, never a published fallback) and `docker`. `docker.run`, `docker.start` (a detached container to `exec` into, removed at teardown) and `docker.host` (a compose stack or repository script) fail with the command's full output. Every `docker run` flag is written in the test, so the hardening a check depends on sits next to it.
 
 ## CI & Automation
 
@@ -214,26 +139,16 @@ Run the fast local preflight before pushing:
 just check
 ```
 
-Build and exercise one custom image with the same pytest command CI uses, or one
-shared MCP image from `mcp-images.json`:
+Build and exercise one custom image with the same pytest command CI uses, or one shared MCP image from `mcp-images.json`:
 
 ```bash
 just test-image mcp-auth-proxy
 just test-image mcp-hackernews
 ```
 
-Credential-free shared MCP images get a live initialize + `tools/list` smoke
-test. Secret-bearing images are built without starting by default; a manifest
-may declare obvious non-secret `smoke_env` fixtures when the server can safely
-initialize without contacting its upstream provider. Pull-request CI runs the
-same declared image checks and protocol smoke tests against the exact image it
-just built. MCPJam remains useful as an independent local or deployed protocol
-doctor when a server needs interactive inspection.
+Credential-free shared MCP images get a live initialize + `tools/list` smoke test. Secret-bearing images are built without starting by default; a manifest may declare obvious non-secret `smoke_env` fixtures when the server can safely initialize without contacting its upstream provider. Pull-request CI runs the same declared image checks and protocol smoke tests against the exact image it just built. MCPJam remains useful as an independent local or deployed protocol doctor when a server needs interactive inspection.
 
-Smokeable MCP images may also declare a checked-in `contract`. The exact-image
-test then requires the normalized tool names and input-schema hashes to match.
-Verify the same lock against any Streamable HTTP endpoint, including a ToolHive
-replacement:
+Smokeable MCP images may also declare a checked-in `contract`. The exact-image test then requires the normalized tool names and input-schema hashes to match. Verify the same lock against any Streamable HTTP endpoint, including a ToolHive replacement:
 
 ```bash
 python3 scripts/mcp-contract.py \
@@ -241,10 +156,6 @@ python3 scripts/mcp-contract.py \
   --verify mcp-contracts/mcp-hackernews.json
 ```
 
-Capture a reviewed baseline with `--capture <path>`. MCPJam's CLI is the
-independent protocol oracle (`server doctor`, `tools list`, and harmless
-`tools call`); the checked-in normalizer remains deterministic and dependency
-free.
+Capture a reviewed baseline with `--capture <path>`. MCPJam's CLI is the independent protocol oracle (`server doctor`, `tools list`, and harmless `tools call`); the checked-in normalizer remains deterministic and dependency free.
 
-Local prerequisites are Docker, `just`, `jq`, `uv`, and `conftest`. Targeted
-image tests may require additional host tools that their test module calls.
+Local prerequisites are Docker, `just`, `jq`, `uv`, and `conftest`. Targeted image tests may require additional host tools that their test module calls.
