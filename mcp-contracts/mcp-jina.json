@@ -6,7 +6,7 @@
       "name": "capture_screenshot_url"
     },
     {
-      "input_schema_sha256": "sha256:4a78a9d0c16a5d78a9654b312102901f14eeba7d9599320a352c44f3d8b6176d",
+      "input_schema_sha256": "sha256:b2331d55e0831338388cd8e5e283bb1c359d15ae9f735f06be30bdeb0e6351be",
       "name": "deduplicate_strings"
     },
     {
@@ -22,7 +22,7 @@
       "name": "primer"
     },
     {
-      "input_schema_sha256": "sha256:5744ca419dc457068c5773b9d325df42271599ff76c1c032f8a6ed45245e030d",
+      "input_schema_sha256": "sha256:d7c03dfba0148aed3e6834953fa061025fb72d9125af813c6cdd5cb4e2bc4dea",
       "name": "read_url"
     },
     {
@@ -46,7 +46,7 @@
       "name": "search_web"
     },
     {
-      "input_schema_sha256": "sha256:85bb3d8f281912b35c1a605d4316c846a2d7f2c2131b4bb938900addb7650f1a",
+      "input_schema_sha256": "sha256:a5f683bc86609858ba77e279433a360eaa0586fa8c0243f736106b81c5e3044b",
       "name": "sort_by_relevance"
     }
   ]
