@@ -87,7 +87,7 @@ The live test runs the pinned Hacker News and Sequential Thinking packages on No
 
 The live fleet oracle uses deterministic tool contracts and MCPJam’s native `server probe` to verify initialization independently.
 
-Jina is direct-remote and no longer uses `mcp-remote`. Its ToolHive secret `JINA_API_KEY` holds the bare key. ToolHive adds the `Bearer` prefix and skips OAuth discovery, and the credential stays out of the catalog, command line, and persisted workload configuration.
+Jina is direct-remote. Its ToolHive secret `JINA_API_KEY` holds the bare key. ToolHive adds the `Bearer` prefix and skips OAuth discovery, and the credential stays out of the catalog, command line, and persisted workload configuration.
 
 ## Adding a New Image
 
