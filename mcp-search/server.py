@@ -23,6 +23,7 @@ import uvicorn
 from mcp.client.auth import OAuthClientProvider
 from mcp.client.streamable_http import streamable_http_client
 from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
 from mcp.server.transport_security import TransportSecuritySettings
 from mcp.shared.auth import OAuthClientInformationFull, OAuthClientMetadata, OAuthToken
 from mcp.shared.exceptions import MCPError
@@ -42,6 +43,8 @@ PROVIDERS_S, METASEARCH_S = 70, 25
 # On the `/search` route, whose caller soon stops waiting: seconds for everything, and for an account
 # that another provider can stand in for.
 HURRY_S, STAND_IN_S = 5.5, 2
+# A provider named on the `/search` route, with its share of the searches, such as `exa:4`.
+SHARE = re.compile(r"([a-z]+)(?::(\d{1,3}))?")
 # Brave hosts no MCP and has no anonymous tier.
 BRAVE_URL = "https://api.search.brave.com/res/v1/web/search"
 # With an API key, these answer in one request instead of an MCP session, as plain results.
@@ -449,14 +452,23 @@ async def call_direct(slot: Slot, body: dict[str, Any]) -> CallToolResult:
     return plain_results(answer["data"].get("web", []) if slot.provider == "firecrawl" else answer["results"])
 
 
-async def ask_metasearch(query: str, max_results: int, attempts: list[dict[str, object]]) -> dict[str, Any] | None:
+async def ask_metasearch(
+    query: str, max_results: int, attempts: list[dict[str, object]], category: str | None = None
+) -> dict[str, Any] | None:
     """The answer of a metasearch engine, such as SearXNG with its JSON format on. A failure is only noted."""
     url = os.environ.get("METASEARCH_URL")
     if not url:
         return None
+    params = {"q": query, "format": "json"}
     with anyio.move_on_after(METASEARCH_S), suppress(Exception):
         async with httpx2.AsyncClient(timeout=METASEARCH_S) as http:
-            response = await http.get(url, params={"q": query, "format": "json"})
+            if category:
+                # SearXNG answers an unknown category from its ordinary sources, so never ask for one.
+                config = await http.get(httpx2.URL(url).join("config"))
+                if category not in config.raise_for_status().json()["categories"]:
+                    raise LookupError(category)
+                params["categories"] = category
+            response = await http.get(url, params=params)
         response.raise_for_status()
         if hits := response.json()["results"][:max_results]:
             return answered("metasearch", "none", attempts, plain_results(hits))
@@ -514,6 +526,40 @@ def answered(provider: str, account: str, attempts: list[dict[str, object]], res
         "content": [block.model_dump(mode="json", by_alias=True) for block in result.content],
         "data": result.structured_content,
     }
+
+
+async def private_search(query: str, max_results: int) -> dict[str, Any]:
+    """The metasearch engine's `private` sources, and nobody else when they fail."""
+    attempts: list[dict[str, object]] = []
+    # In SearXNG a word that starts with `!` picks its own sources, whatever the category.
+    found = await ask_metasearch(re.sub(r"(?<!\S)!+", "", query), max_results, attempts, "private")
+    refusal = "The private sources could not answer and no other was asked. Do not repeat this query without `private`."
+    return found or {"error": refusal, "attempts": attempts}
+
+
+def in_turn(query: str, shares: dict[str, int], slots: list[Slot]) -> list[Slot]:
+    """The accounts to ask, in order: first the provider whose share this query falls in, then the rest as listed.
+
+    A provider's accounts take turns too. The query decides, so asking it again gives the same answer.
+    """
+    pick = int.from_bytes(hashlib.sha256(query.encode()).digest()[:8])
+    providers = list(shares)
+    if tickets := [name for name, share in shares.items() for _ in range(share)]:
+        pick, ticket = divmod(pick, len(tickets))
+        providers.sort(key=lambda name: name != tickets[ticket])
+    order: list[Slot] = []
+    for name in providers:
+        accounts = [slot for slot in slots if slot.provider == name and slot.direct]
+        first = pick % len(accounts) if accounts else 0
+        order += accounts[first:] + accounts[:first]
+    return order
+
+
+def note(asked: str, started: float, result: dict[str, Any]) -> None:
+    """One log line about a search. It never holds the query."""
+    who = f"{result['provider']} {result['account']}" if "error" not in result else "nobody"
+    skipped = "".join(f"; {a['provider']} {a['account']} {a['status']}" for a in result["attempts"])
+    print(f"{asked}: {who} answered in {time.monotonic() - started:.1f}s{skipped}", flush=True)
 
 
 class SearchPool:
@@ -617,7 +663,8 @@ def configured_pool() -> SearchPool:
     return SearchPool(accounts_from_json(listed, accounts_from_keys(os.environ.get("SEARCH_KEYS_DIR"))))
 
 
-mcp = MCPServer("automatic-search", version="0.1.0")
+# At INFO, the HTTP client logs every address it asks, and some hold the query.
+mcp = MCPServer("automatic-search", version="0.1.0", log_level="WARNING")
 pool: SearchPool | None = None
 
 
@@ -652,39 +699,62 @@ async def require_gateway_token(request: Request, call_next):
 
 @mcp.tool()
 async def search(
-    query: str, objective: str = "", max_results: int = 5, preferred_provider: Provider | None = None
+    query: str,
+    objective: str = "",
+    max_results: int = 5,
+    preferred_provider: Provider | None = None,
+    private: bool = False,
 ) -> dict[str, object]:
     """Search the public web using free access.
 
     Combines several search engines where the server has a metasearch engine, else asks one provider and
     switches provider/account when quota is exhausted. Optionally name one provider to try first; the answer
     then holds its original results.
+
+    Set `private` when the user asks for it or the query holds their personal details. Only sources that need
+    no account are asked, and they find less. If it fails, tell the user instead of repeating the query
+    without `private`.
     """
     if not query.strip() or len(query) > 2000 or len(objective) > 5000 or not 1 <= max_results <= 10:
-        raise ValueError("Provide a query up to 2000 characters, an objective up to 5000 characters, and 1–10 results")
-    result = await current_pool().search(query, objective or query, max_results, preferred_provider)
+        raise ToolError("Provide a query up to 2000 characters, an objective up to 5000 characters, and 1–10 results")
+    if private and preferred_provider:
+        raise ToolError("A private search asks no provider, so it cannot prefer one")
+    started = time.monotonic()
+    if private:
+        result = await private_search(query, max_results)
+    else:
+        result = await current_pool().search(query, objective or query, max_results, preferred_provider)
+    note("private search" if private else "search", started, result)
     if "error" in result:
-        raise ValueError(json.dumps(result))
+        raise ToolError(json.dumps(result))
     return result
 
 
 @mcp.custom_route("/search", methods=["GET"], include_in_schema=False)
 async def search_one_provider(request: Request) -> JSONResponse:
-    """Plain results from the first named provider with an account that answers, for a metasearch engine."""
+    """Plain results from one named provider with an account that answers, for a metasearch engine."""
     asked = request.query_params
     query, time_range = asked.get("q", "").strip(), asked.get("time_range") or None
-    providers = asked.get("provider", "").split(",")
-    if not query or not set(providers) <= DIRECT_URLS.keys() or time_range not in (None, *DAYS):
+    named = asked.get("provider", "")
+    listed = [SHARE.fullmatch(part) for part in named.split(",")]
+    shares = {part[1]: int(part[2] or 0) for part in listed if part}
+    if not query or None in listed or not shares.keys() <= DIRECT_URLS.keys() or time_range not in (None, *DAYS):
         offered = ", ".join(DIRECT_URLS)
         return JSONResponse(
-            {"error": f"Provide q, provider (any of {offered}, in the order to try) and an optional time_range"}, 400
+            {
+                "error": f"Provide q, provider (any of {offered}, in the order to try, each with an optional "
+                "`:share` of the searches to start with it) and an optional time_range"
+            },
+            400,
         )
     accounts = current_pool()
-    slots = [slot for name in providers for slot in accounts.slots if slot.provider == name and slot.direct]
+    slots = in_turn(query, shares, accounts.slots)
     # Without an account there is nothing to ask, which is a choice and not a failure.
     if not slots:
         return JSONResponse({"results": []})
+    started = time.monotonic()
     result = await accounts.ask(slots, query[:2000], query[:2000], 10, time_range, hurry=True)
+    note(named, started, result)
     if "error" in result:
         return JSONResponse(result, 503)
     return JSONResponse(result["data"])
@@ -708,4 +778,5 @@ if __name__ == "__main__":
         ),
     )
     app.add_middleware(BaseHTTPMiddleware, dispatch=require_gateway_token)
-    uvicorn.run(app, host="0.0.0.0", port=int(os.environ.get("MCP_PORT", "8080")))
+    # The access log would hold the query of every `/search`.
+    uvicorn.run(app, host="0.0.0.0", port=int(os.environ.get("MCP_PORT", "8080")), access_log=False)

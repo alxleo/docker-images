@@ -15,6 +15,7 @@ A search goes to the metasearch engine in `METASEARCH_URL`, which combines sever
 | Input | Behavior |
 | --- | --- |
 | `query`, optional `objective`, `max_results`, `preferred_provider` | One read-only search; a preferred provider goes first without using up a turn, and the metasearch engine is then the last resort; result count is passed where supported |
+| `private` | Only the metasearch engine's `private` category is asked, after checking that it has one. A word's leading `!` is dropped, because it would pick other sources. If that fails, the search fails |
 | Provider quota error, including an MCP error inside HTTP 200 | Try the next account/provider and report the attempts |
 | HTTP 429 / rate-limit error | Cool down that slot, honoring `Retry-After` |
 | Rejected account key / OAuth reconnection needed | Skip that account temporarily; keep the shared pool usable |
@@ -24,7 +25,7 @@ A search goes to the metasearch engine in `METASEARCH_URL`, which combines sever
 
 `METASEARCH_URL` is the search address of a metasearch engine that needs no account, such as SearXNG with its JSON format on. That engine may use the route below, because the route never asks the engine back.
 
-`GET /search?provider=exa,parallel&q=…` returns the plain results of one provider, for a metasearch engine such as SearXNG. The rest of the list stands in, in order, when the first cannot answer. It takes the same bearer token as the MCP endpoint.
+`GET /search?provider=exa,parallel&q=…` returns the plain results of one provider, for a metasearch engine such as SearXNG. The rest of the list stands in, in order, when the first cannot answer. `provider=exa:4,parallel:1,tinyfish` starts four searches in five with Exa and one with Parallel, and TinyFish only stands in. The query decides which, so asking it again gives the same answer. It takes the same bearer token as the MCP endpoint.
 
 | Request | Behavior |
 | --- | --- |
@@ -35,7 +36,9 @@ A search goes to the metasearch engine in `METASEARCH_URL`, which combines sever
 | Nothing has answered in 5.5 seconds, or every account is used up or failing | HTTP 503 with the attempts, and no more requests |
 | No account stored for any of them | An empty result list |
 
-Accounts are used in the order they are stored, so the second one starts when the first is used up. An account that is used up is tried again after an hour. With an API key, Exa searches use its `lite` type and Parallel searches its `fast` mode, which cost the least credit.
+On this route a provider's accounts take turns. An account that is used up is tried again after an hour. With an API key, Exa searches use its `lite` type and Parallel searches its `fast` mode, which cost the least credit.
+
+The log has one line per search: who answered, how fast and who was skipped. It never holds the query.
 
 `SEARCH_KEYS_DIR` is the simplest way to add an account: a directory with one file per API key, named for its provider, such as `tavily_1` and `tavily_2`. Each file declares a free account. They follow any accounts in the list below, in name order, and are also read on each search.
 
