@@ -8,6 +8,7 @@ ADD --checksum=sha256:b8dc37e2f3522495e5a41d1d04d21506840f06d659ffe1189532d70e4a
 ADD --checksum=sha256:db9d6b4e9ccfe8fb5a3fcc9c0ad29648366d9ab7e4e5c4f94cab7623674f78cb https://github.com/TheIntroDB/jellyfin-plugin/releases/download/v1.3.1.0/theintrodb_1.3.1.0.zip /zips/theintrodb.zip
 ADD --checksum=sha256:8f2251ee42067b8ff32a4b3bd373879f3603bf5ebf72ccb4756cee23a51b18b0 https://github.com/jellyfin/jellyfin-plugin-opensubtitles/releases/download/v25/open-subtitles_25.0.0.0.zip /zips/open-subtitles.zip
 ADD --checksum=sha256:8f727d7aa4a9c6a1e9c98a322e003825c8780479d3568679c33b9e6d9dfa94d3 https://github.com/Bakeneko/jellyfin-plugin-vod/releases/download/v5/vod_5.0.0.0.zip /zips/vod.zip
+ADD --checksum=sha256:dbe472d9f1dcb3ca4ef7e3daec6c96528de7571ebf979d5a405c74a10aa2ad84 https://github.com/tescophil/jellyfin-plugin-plextv/releases/download/v1.4.22/plex-tv_1.4.22.12.zip /zips/plex-tv.zip
 # Without a packaged meta.json Jellyfin writes its own, with automatic updates off.
 RUN mkdir /plugins && for zip in /zips/*.zip; do unzip -q "$zip" -d "/plugins/$(basename "$zip" .zip)"; done && rm -f /plugins/*/meta.json && chmod -R a+rX /plugins
 

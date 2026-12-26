@@ -164,6 +164,16 @@
       "autoReplaceStringTemplate": "ADD --checksum=sha256:{{{newDigest}}} https://github.com/{{{depName}}}/releases/download/{{{newValue}}}/vod_{{{replace '^v' '' newValue}}}.0.0.0.zip"
     },
     {
+      "description": "Jellyfin Plex TV plugin release, moved together with its checksum. The last number is the Jellyfin version it is built for.",
+      "customType": "regex",
+      "managerFilePatterns": ["/^jellyfin-plugins/Dockerfile$/"],
+      "matchStrings": [
+        "ADD --checksum=sha256:(?<currentDigest>[a-f0-9]{64}) https://github\\.com/(?<depName>tescophil/jellyfin-plugin-plextv)/releases/download/(?<currentValue>v[0-9.]+)/plex-tv_[0-9.]+\\.zip"
+      ],
+      "datasourceTemplate": "github-release-attachments",
+      "autoReplaceStringTemplate": "ADD --checksum=sha256:{{{newDigest}}} https://github.com/{{{depName}}}/releases/download/{{{newValue}}}/plex-tv_{{{replace '^v' '' newValue}}}.12.zip"
+    },
+    {
       "description": "yt-dlp release, moved together with the checksum for each processor.",
       "customType": "regex",
       "managerFilePatterns": ["/^jellyfin-plugins/Dockerfile$/"],
@@ -184,6 +194,11 @@
     }
   ],
   "packageRules": [
+    {
+      "description": "This plugin releases several times a week. Wait until a release has settled.",
+      "matchPackageNames": ["tescophil/jellyfin-plugin-plextv"],
+      "minimumReleaseAge": "14 days"
+    },
     {
       "description": "CI skips the shared MCP image matrix on bot PRs, so a green Renovate PR has not built or contract-tested these images.",
       "matchManagers": ["custom.regex"],
