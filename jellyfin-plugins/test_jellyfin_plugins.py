@@ -12,13 +12,14 @@ def test_plugins_copy_out_unprivileged(docker, image_ref):
         image_ref,
         "sh",
         "-ec",
-        "cp -R /plugins/. /out/ && cd /out && find . -type f",
+        "cp -R /plugins/. /out/ && cd /out && test -x tools/yt-dlp/yt-dlp && test -x tools/deno && find . -type f",
     ).split()
     missing = {
         "./sso/Jellyfin.Plugin.Sso.dll",
         "./chapter-segments/Jellyfin.Plugin.ChapterSegments.dll",
         "./theintrodb/TheIntroDB.dll",
         "./open-subtitles/Jellyfin.Plugin.OpenSubtitles.dll",
+        "./vod/Jellyfin.Plugin.VOD.dll",
     } - set(copied)
     assert not missing
     # Jellyfin writes meta.json itself; a packaged one turns automatic updates on.

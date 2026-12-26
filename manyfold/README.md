@@ -9,8 +9,4 @@
 | `websocket-driver` 0.9.2 | Replaces 0.8.2, which an unauthenticated client can crash (CVE-2026-140016). | Upstream's `Gemfile.lock` has 0.9.0 or later. |
 | Alpine `glib` 2.88.4 | Replaces 2.88.1 (CVE-2026-58016). | Upstream's image ships 2.88.4 or later. |
 
-This image changes the pinned application's own sources at build time. It adds no
-runtime patch loader, controller, service or credentials. Per-image acceptance
-runs native Rails requests and file operations against the built image before
-publication. The upstream base and image tag are pinned in the Dockerfile and
-`.ci.json`; update them together and remove fixes when their native checks pass.
+This image changes the pinned application's own sources at build time. It adds no runtime patch loader, controller, service or credentials. Per-image acceptance runs native Rails requests and file operations against the built image before publication. The upstream base and image tag are pinned in the Dockerfile and `.ci.json`; update them together and remove fixes when their native checks pass.

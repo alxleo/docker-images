@@ -152,6 +152,35 @@
       ],
       "datasourceTemplate": "github-release-attachments",
       "autoReplaceStringTemplate": "ADD --checksum=sha256:{{{newDigest}}} https://github.com/{{{depName}}}/releases/download/{{{newValue}}}/open-subtitles_{{{replace '^v' '' newValue}}}.0.0.0.zip"
+    },
+    {
+      "description": "Jellyfin online video plugin release, moved together with its checksum.",
+      "customType": "regex",
+      "managerFilePatterns": ["/^jellyfin-plugins/Dockerfile$/"],
+      "matchStrings": [
+        "ADD --checksum=sha256:(?<currentDigest>[a-f0-9]{64}) https://github\\.com/(?<depName>Bakeneko/jellyfin-plugin-vod)/releases/download/(?<currentValue>v[0-9]+)/vod_[0-9.]+\\.zip"
+      ],
+      "datasourceTemplate": "github-release-attachments",
+      "autoReplaceStringTemplate": "ADD --checksum=sha256:{{{newDigest}}} https://github.com/{{{depName}}}/releases/download/{{{newValue}}}/vod_{{{replace '^v' '' newValue}}}.0.0.0.zip"
+    },
+    {
+      "description": "yt-dlp release, moved together with the checksum for each processor.",
+      "customType": "regex",
+      "managerFilePatterns": ["/^jellyfin-plugins/Dockerfile$/"],
+      "matchStrings": [
+        "ADD --checksum=sha256:(?<currentDigest>[a-f0-9]{64}) https://github\\.com/(?<depName>yt-dlp/yt-dlp)/releases/download/(?<currentValue>[0-9.]+)/yt-dlp_linux[a-z0-9_]*\\.zip"
+      ],
+      "datasourceTemplate": "github-release-attachments",
+      "versioningTemplate": "loose"
+    },
+    {
+      "description": "Deno release, moved together with the checksum for each processor.",
+      "customType": "regex",
+      "managerFilePatterns": ["/^jellyfin-plugins/Dockerfile$/"],
+      "matchStrings": [
+        "ADD --checksum=sha256:(?<currentDigest>[a-f0-9]{64}) https://github\\.com/(?<depName>denoland/deno)/releases/download/(?<currentValue>v[0-9.]+)/deno-[a-z0-9_]+-unknown-linux-gnu\\.zip"
+      ],
+      "datasourceTemplate": "github-release-attachments"
     }
   ],
   "packageRules": [
