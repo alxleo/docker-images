@@ -1,4 +1,8 @@
-"""Disable OpenBB MCP's unconditional mutating tools at image build time."""
+"""Disable OpenBB MCP's unconditional mutating tools, and its change notices, at image build time.
+
+FastMCP offers change notices for every server. This server's tools never change while it runs, but a
+gateway that is offered notices holds a session open for them and pings it, so the server never goes idle.
+"""
 
 from pathlib import Path
 
@@ -16,7 +20,11 @@ def main() -> None:
         raise SystemExit("unexpected OpenBB app.py layout; refusing to patch")
     if "register_pipeline_tool(mcp)" not in source or "async def install_skill" not in source:
         raise SystemExit("expected OpenBB mutating tool registrations were not found")
-    replacement = '    mcp.disable(names=["run_pipeline", "install_skill"])\n' + marker
+    replacement = (
+        '    mcp.disable(names=["run_pipeline", "install_skill"])\n'
+        "    from mcp.server.lowlevel import NotificationOptions\n\n"
+        "    mcp._mcp_server.notification_options = NotificationOptions()\n" + marker
+    )
     path.write_text(source.replace(marker, replacement), encoding="utf-8")
 
 

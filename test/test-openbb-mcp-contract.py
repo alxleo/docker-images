@@ -10,6 +10,17 @@ assert spec and spec.loader
 contract = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(contract)
 
+# A gateway keeps pinging a server that offers change notices, which stops it ever going idle.
+capabilities = contract.MCPClient(os.environ["TEST_URL"])._request(
+    "initialize",
+    {
+        "protocolVersion": contract.PROTOCOL_VERSION,
+        "capabilities": {},
+        "clientInfo": {"name": "openbb-notices", "version": "1"},
+    },
+)["capabilities"]
+assert not any(part.get("listChanged") for part in capabilities.values()), capabilities
+
 client = contract.MCPClient(os.environ["TEST_URL"])
 client.initialize()
 tools = {tool["name"] for tool in client.list_tools()}
