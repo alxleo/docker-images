@@ -469,11 +469,11 @@ def test_the_next_named_provider_stands_in_when_the_first_cannot_answer(monkeypa
     connect(handler)
     status, body = ask("provider=exa,parallel,tavily&q=a")
     assert (status, body["results"][0]["url"]) == (200, "https://example.com")
-    assert asked == ["api.exa.ai", "api.exa.ai", "api.parallel.ai"]
+    assert asked == ["api.exa.ai", "api.exa.ai", "eu.parallel.ai"]
 
     # The next search goes straight to the stand-in.
     assert ask("provider=exa,parallel,tavily&q=b")[0] == 200
-    assert asked[3:] == ["api.parallel.ai"]
+    assert asked[3:] == ["eu.parallel.ai"]
 
 
 @pytest.mark.parametrize("named", ["tavily", "tavily,exa"])
@@ -507,7 +507,7 @@ def test_the_route_stops_asking_once_its_caller_has_gone(monkeypatch, connect, a
     connect(handler)
     status, body = ask("provider=exa,parallel,tinyfish,tavily&q=a")
     assert (status, [a["status"] for a in body["attempts"]]) == (503, ["too_slow", "too_slow", "out_of_time"])
-    assert asked == ["api.exa.ai", "api.exa.ai", "api.parallel.ai"]
+    assert asked == ["api.exa.ai", "api.exa.ai", "eu.parallel.ai"]
 
 
 @pytest.mark.parametrize(

@@ -36,7 +36,7 @@ A search goes to the metasearch engine in `METASEARCH_URL`, which combines sever
 | Nothing has answered in 5.5 seconds, or every account is used up or failing | HTTP 503 with the attempts, and no more requests |
 | No account stored for any of them | An empty result list |
 
-On this route a provider's accounts take turns. An account that is used up is tried again after an hour. With an API key, Exa searches use its `lite` type and Parallel searches its `fast` mode, which cost the least credit.
+On this route a provider's accounts take turns. An account that is used up is tried again after an hour. With an API key, Exa searches use its `lite` type and Parallel searches its `fast` mode, which cost the least credit. Parallel is asked at its [EU address](https://docs.parallel.ai/resources/eu-data-residency), which takes the same key and keeps no searches. It can refuse a new key for about an hour. Anonymous Parallel searches have no EU address.
 
 The log has one line per search: who answered, how fast and who was skipped. It never holds the query.
 

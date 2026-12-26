@@ -52,7 +52,8 @@ BRAVE_URL = "https://api.search.brave.com/res/v1/web/search"
 DIRECT_URLS = {
     "exa": "https://api.exa.ai/search",
     "firecrawl": "https://api.firecrawl.dev/v2/search",
-    "parallel": "https://api.parallel.ai/v1/search",
+    # Parallel keeps no searches sent here, and does not train on them. Its other address may do both.
+    "parallel": "https://eu.parallel.ai/v1/search",
     "tavily": "https://api.tavily.com/search",
     "tinyfish": "https://api.search.tinyfish.ai",
 }
