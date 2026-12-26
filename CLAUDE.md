@@ -2,8 +2,7 @@
 
 Everything committed here is visible to the entire internet.
 
-NEVER commit: secrets, API keys, tokens, passwords, internal IPs, private hostnames,
-SOPS-encrypted files, .env files, or anything from private repositories.
+NEVER commit: secrets, API keys, tokens, passwords, internal IPs, private hostnames, SOPS-encrypted files, .env files, or anything from private repositories.
 
 ## Architecture
 
@@ -20,23 +19,11 @@ Any directory with a `Dockerfile` is an image. No central manifest to maintain.
 | tag | `latest` | `"tag": "v2.11"` |
 | dockle exemptions | none | `"dockle": {"ignore": {CODE: reason}, "accept_keys": {ENV_KEY: reason}, "accept_files": {PATH_IN_IMAGE: reason}}` |
 
-Tests are not a `.ci.json` field. Each image's acceptance tests live in
-`<dir>/test_<dir with - as _>.py`, a pytest module that uses the root
-`conftest.py` fixtures (`image_ref`, `docker`) against the image named by
-`IMAGE_REF`. Discovery emits it as `test_file`; a manifest test requires one
-per image and rejects shell `test_commands` in `.ci.json`.
+Tests are not a `.ci.json` field. Each image's acceptance tests live in `<dir>/test_<dir with - as _>.py`, a pytest module that uses the root `conftest.py` fixtures (`image_ref`, `docker`) against the image named by `IMAGE_REF`. Discovery emits it as `test_file`; a manifest test requires one per image and rejects shell `test_commands` in `.ci.json`.
 
 ### Build Flow
 
-Custom images build through the reusable `.github/workflows/build-custom-image.yml`:
-a native-architecture matrix builds and tests each platform, then publishes the
-tested digests. BuildKit is `docker.io/moby/buildkit`, digest-pinned.
-`.github/actions/build-image/action.yml` (QEMU -> buildx -> build with GHA cache)
-is kept, but no workflow in this repository calls it.
-Vulnerability scanning runs weekly in `maintenance.yml`, not inline.
-Trivy exceptions live beside the image: `.trivyignore.yaml` scopes each CVE to
-one file path inside the image (so a tool version bump expires it), plain
-`.trivyignore` applies image-wide; an image may carry only one of the two.
+Custom images build through the reusable `.github/workflows/build-custom-image.yml`: a native-architecture matrix builds and tests each platform, then publishes the tested digests. BuildKit is `docker.io/moby/buildkit`, digest-pinned. `.github/actions/build-image/action.yml` (QEMU -> buildx -> build with GHA cache) is kept, but no workflow in this repository calls it. Vulnerability scanning runs weekly in `maintenance.yml`, not inline. Trivy exceptions live beside the image: `.trivyignore.yaml` scopes each CVE to one file path inside the image (so a tool version bump expires it), plain `.trivyignore` applies image-wide; an image may carry only one of the two.
 
 ### Image Types
 
@@ -57,15 +44,11 @@ one file path inside the image (so a tool version bump expires it), plain
 | `golang:1.26-bookworm` | mcp-auth-proxy, Dockerfile.slack (build stages) | Build stages that rebuild upstream Go sources |
 | `ubuntu:26.04` | gitea-ci-runner (arc-runner inherits it) | CI runner base |
 
-All images build multi-arch (amd64 + arm64) and have `HEALTHCHECK` where they
-`EXPOSE`. All have a non-root `USER` except the three with a recorded
-`conftest:exempt=user_required` reason: litellm,
-mcp-auth-proxy and transmute.
+All images build multi-arch (amd64 + arm64) and have `HEALTHCHECK` where they `EXPOSE`. All have a non-root `USER` except the three with a recorded `conftest:exempt=user_required` reason: litellm, mcp-auth-proxy and transmute.
 
 ### Versioning
 
-Each custom image gets a monotonically incrementing build counter tracked via
-git tags. MCP images from `mcp-images.json` publish only `:{tag}` and `:latest`.
+Each custom image gets a monotonically incrementing build counter tracked via git tags. MCP images from `mcp-images.json` publish only `:{tag}` and `:latest`.
 
 - Base version: the `tag` field in `.ci.json` (defaults to `latest`)
 - Build counter: stored as `{name}/{tag}-build.{N}` git tags, auto-incremented on every push to main
@@ -82,8 +65,7 @@ All Dockerfiles pull from `ghcr.io/alxleo/base-images/` instead of Docker Hub. Z
 
 ### OCI Labels
 
-All Dockerfiles include `LABEL org.opencontainers.image.source=https://github.com/alxleo/docker-images`.
-This auto-links GHCR packages to the repo so `GITHUB_TOKEN` can push.
+All Dockerfiles include `LABEL org.opencontainers.image.source=https://github.com/alxleo/docker-images`. This auto-links GHCR packages to the repo so `GITHUB_TOKEN` can push.
 
 ## CI Workflows
 
@@ -155,5 +137,4 @@ just test-image mcp-reddit
 bash scripts/mirror-base-images.sh
 ```
 
-Keep `justfile` recipes thin. Image-specific checks belong in the image's pytest
-module so local and GitHub Actions verification run the same tests.
+Keep `justfile` recipes thin. Image-specific checks belong in the image's pytest module so local and GitHub Actions verification run the same tests.
