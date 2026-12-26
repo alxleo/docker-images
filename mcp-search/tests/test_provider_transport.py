@@ -209,14 +209,81 @@ def test_second_account_takes_over_when_the_first_is_used_up(connect, ask):
 
     connect(handler)
     found = {"title": "T", "url": "https://example.com", "content": "C", "published": None}
-    assert ask("provider=tavily&q=a") == (200, {"results": [found]})
-    assert ask("provider=tavily&q=b") == (200, {"results": [found]})
-    assert asked == ["tavily-key-1", "tavily-key-2", "tavily-key-2"]
+    for n in range(6):
+        assert ask(f"provider=tavily&q={n}") == (200, {"results": [found]})
+    # The used-up account is asked once, when its turn first comes.
+    assert (asked.count("tavily-key-1"), asked.count("tavily-key-2")) == (1, 6)
 
     used_up.add("tavily-key-2")
     status, body = ask("provider=tavily&q=c")
     assert status == 503
     assert {attempt["provider"] for attempt in body["attempts"]} == {"tavily"}
+
+
+def test_searches_are_shared_out_and_the_rest_stand_in_as_listed(connect, ask):
+    asked, down = [], set()
+
+    def handler(request):
+        asked.append((request.url.host.split(".")[1], request.headers["x-api-key"][-1]))
+        if asked[-1][0] in down:
+            return httpx2.Response(500)
+        return httpx2.Response(200, json={"results": [{"title": "T", "url": "https://example.com"}]})
+
+    connect(handler)
+    named = "provider=exa:4,parallel:1,tinyfish"
+    for n in range(200):
+        ask(f"{named}&q=question+{n}")
+    count = {slot: asked.count(slot) for slot in set(asked)}
+    assert count.keys() == {("exa", "1"), ("exa", "2"), ("parallel", "1"), ("parallel", "2")}
+    assert 25 < count["parallel", "1"] + count["parallel", "2"] < 55
+    assert abs(count["exa", "1"] - count["exa", "2"]) < 40
+
+    # The same question goes to the same account again.
+    again = [asked[n] for n in range(5)]
+    asked.clear()
+    for n in range(5):
+        ask(f"{named}&q=question+{n}")
+    assert asked == again
+
+    down.update({"exa", "parallel"})
+    orders = set()
+    for n in range(20):
+        asked.clear()
+        assert ask(f"{named}&q=question+{n}")[0] == 200
+        orders.add(tuple(dict.fromkeys(provider for provider, _ in asked)))
+    # TinyFish answers at `api.search.tinyfish.ai`.
+    assert orders == {("exa", "parallel", "search"), ("parallel", "exa", "search")}
+
+
+@pytest.mark.parametrize(
+    ("query", "offered", "engine_up", "answers"),
+    [
+        ("my name !exa !!g rash!", ["general", "private"], True, True),
+        ("a", ["general"], True, False),
+        ("a", ["general", "private"], False, False),
+    ],
+)
+def test_a_private_search_asks_only_the_private_sources(monkeypatch, connect, query, offered, engine_up, answers):
+    monkeypatch.setenv("METASEARCH_URL", METASEARCH)
+    asked = []
+
+    def handler(request):
+        assert request.url.host == "metasearch.example"
+        if request.url.path == "/config":
+            return httpx2.Response(200, json={"categories": offered})
+        asked.append(dict(request.url.params))
+        return httpx2.Response(200 if engine_up else 502, json={"results": [{"title": "T", "url": "https://e.com"}]})
+
+    connect(handler)
+    if answers:
+        assert asyncio.run(server.search(query, private=True))["provider"] == "metasearch"
+        assert asked == [{"q": "my name exa g rash!", "format": "json", "categories": "private"}]
+    else:
+        with pytest.raises(server.ToolError, match="Do not repeat this query"):
+            asyncio.run(server.search(query, private=True))
+        assert len(asked) == engine_up * ("private" in offered) + (not engine_up)
+    with pytest.raises(server.ToolError, match="cannot prefer"):
+        asyncio.run(server.search(query, private=True, preferred_provider="exa"))
 
 
 def test_direct_requests_carry_only_what_each_provider_accepts(connect, ask):
@@ -254,14 +321,14 @@ def test_direct_requests_carry_only_what_each_provider_accepts(connect, ask):
     [
         (
             "firecrawl",
-            ("authorization", "Bearer firecrawl-key-1"),
+            ("authorization", "Bearer firecrawl-key-"),
             lambda hit: {"success": True, "data": {"web": [hit | {"description": "found"}]}},
             None,
             {"query": '"a" é', "limit": 10, "highlights": {"maxCharacters": 1200}, "tbs": "qdr:w"},
         ),
         (
             "parallel",
-            ("x-api-key", "parallel-key-1"),
+            ("x-api-key", "parallel-key-"),
             lambda hit: {"results": [hit | {"excerpts": ["found"], "publish_date": "2004-05-06"}]},
             "2004-05-06",
             {
@@ -276,7 +343,7 @@ def test_direct_requests_carry_only_what_each_provider_accepts(connect, ask):
         ),
         (
             "tinyfish",
-            ("x-api-key", "tinyfish-key-1"),
+            ("x-api-key", "tinyfish-key-"),
             lambda hit: {"results": [hit | {"snippet": "found", "date": "2004-05-06"}]},
             "2004-05-06",
             {"query": '"a" é', "recency_minutes": "10080"},
@@ -298,7 +365,7 @@ def test_each_documented_request_and_answer(connect, ask, provider, key_header, 
     [request] = seen
     assert str(request.url.copy_with(query=None)).rstrip("/") == server.DIRECT_URLS[provider]
     # Firecrawl answers from the anonymous allowance when the key is in any other header.
-    assert request.headers[key_header[0]] == key_header[1]
+    assert request.headers[key_header[0]].startswith(key_header[1])
     assert (json.loads(request.content) if request.method == "POST" else dict(request.url.params)) == expected
 
 
@@ -444,7 +511,14 @@ def test_the_route_stops_asking_once_its_caller_has_gone(monkeypatch, connect, a
 
 
 @pytest.mark.parametrize(
-    "asked", ["provider=tavily", "q=a", "provider=exa,brave&q=a", "provider=exa&q=a&time_range=decade"]
+    "asked",
+    [
+        "provider=tavily",
+        "q=a",
+        "provider=exa,brave&q=a",
+        "provider=exa:most&q=a",
+        "provider=exa&q=a&time_range=decade",
+    ],
 )
 def test_a_request_the_route_cannot_answer_reaches_no_provider(connect, ask, asked):
     connect(lambda _request: pytest.fail("a provider was asked"))
@@ -458,14 +532,11 @@ def test_a_request_the_route_cannot_answer_reaches_no_provider(connect, ask, ask
 def test_tinyfish_waits_longer_for_a_used_up_day_than_a_busy_minute(connect, ask, details, status, seconds):
     refusal = {"error": {"code": "RATE_LIMIT_EXCEEDED", "message": "limit", "details": details}}
     connect(lambda _request: httpx2.Response(429, json=refusal))
-    [first, second] = ask("provider=tinyfish&q=a")[1]["attempts"]
-    assert first == {
-        "provider": "tinyfish",
-        "account": "tinyfish_1",
-        "status": status,
-        "retry_after_seconds": seconds,
+    attempts = ask("provider=tinyfish&q=a")[1]["attempts"]
+    assert {(a["account"], a["status"], a["retry_after_seconds"]) for a in attempts} == {
+        ("tinyfish_1", status, seconds),
+        ("tinyfish_2", status, seconds),
     }
-    assert second["account"] == "tinyfish_2"
 
 
 def brave_slot():
