@@ -50,5 +50,16 @@
     "test_commands": [
       "docker run --rm --entrypoint python3 \"$IMAGE_REF\" -c \"from importlib.metadata import version; assert version('mcp').startswith('2.'); from mcp.server.mcpserver import MCPServer\""
     ]
+  },
+  {
+    "name": "mcp-karakeep",
+    "dockerfile": "Dockerfile.npm",
+    "build_args": "MCP_PACKAGE=@karakeep/mcp@0.36.1",
+    "tag": "0.36.1",
+    "description": "Karakeep bookmark and note management",
+    "secrets": [
+      "KARAKEEP_API_KEY",
+      "KARAKEEP_API_ADDR"
+    ]
   }
 ]

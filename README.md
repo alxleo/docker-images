@@ -30,7 +30,6 @@ images receive no new builds or security updates.
 | `mcp-brave` | Use `mcp-search`, which can ask Brave, or `@brave/brave-search-mcp-server` directly. |
 | `mcp-searxng` | Ask SearXNG's own JSON API. |
 | `mcp-zen` | None. Nothing used it. |
-| `mcp-karakeep` | Use Karakeep's built-in MCP server, or `@karakeep/mcp`. |
 | `jellyfin-sso` | Use `jellyfin-plugins`, which holds the same plugin under `/plugins/sso`. |
 | `bookorbit-mcp` | The upstream Docker Hub image supports amd64 and arm64 from v0.6.3. Set `BOOKORBIT_READ_ONLY=true` to retain read-only mode. |
 | `caddy-cloudflare` | The routing tests use stock Caddy. Deployments that use plugins need their own module build. |

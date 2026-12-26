@@ -4,6 +4,7 @@
     "mcp-auth-proxy",
     "mcp-confluence",
     "mcp-jira",
+    "mcp-karakeep",
     "mcp-reddit",
     "mcp-slack",
     "mcp-youtube",
