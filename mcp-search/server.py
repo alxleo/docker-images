@@ -10,13 +10,14 @@ import os
 import re
 import time
 from builtins import BaseExceptionGroup
-from contextlib import nullcontext
+from contextlib import nullcontext, suppress
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from email.utils import parsedate_to_datetime
 from pathlib import Path
-from typing import Literal, NoReturn
+from typing import Any, Literal, NoReturn
 
+import anyio
 import httpx2
 import uvicorn
 from mcp.client.auth import OAuthClientProvider
@@ -33,13 +34,22 @@ from starlette.responses import JSONResponse, PlainTextResponse
 
 from mcp import ClientSession
 
-Provider = Literal["keenable", "parallel", "exa", "tavily", "brave", "firecrawl"]
+Provider = Literal["keenable", "parallel", "exa", "tavily", "brave", "firecrawl", "tinyfish"]
 DAYS = {"day": 1, "week": 7, "month": 30, "year": 365}
-ORDER: tuple[Provider, ...] = ("keenable", "parallel", "exa", "tavily", "brave", "firecrawl")
+ORDER: tuple[Provider, ...] = ("keenable", "parallel", "exa", "tavily", "brave", "firecrawl", "tinyfish")
+# Seconds for all the providers together, then for the fallback. Slow providers cannot use up its time.
+PROVIDERS_S, FALLBACK_S = 70, 25
 # Brave hosts no MCP and has no anonymous tier.
 BRAVE_URL = "https://api.search.brave.com/res/v1/web/search"
 # With an API key, these answer in one request instead of an MCP session, as plain results.
-DIRECT_URLS = {"exa": "https://api.exa.ai/search", "tavily": "https://api.tavily.com/search"}
+DIRECT_URLS = {
+    "exa": "https://api.exa.ai/search",
+    "firecrawl": "https://api.firecrawl.dev/v2/search",
+    "parallel": "https://api.parallel.ai/v1/search",
+    "tavily": "https://api.tavily.com/search",
+    "tinyfish": "https://api.search.tinyfish.ai",
+}
+# The providers that answer without an account. Brave and TinyFish do not.
 ENDPOINTS = {
     "keenable": ("https://api.keenable.ai/mcp", "search_web_pages"),
     "parallel": ("https://mcp.parallel.ai/mcp?tools=web_search", "web_search"),
@@ -274,12 +284,11 @@ def credential_headers(slot: Slot) -> dict[str, str]:
     if slot.credential.api_key is None:
         return {}
     key = slot.credential.api_key.get_secret_value()
-    if slot.provider in ("exa", "keenable"):
+    if slot.provider in ("exa", "keenable", "parallel", "tinyfish"):
         return {"x-api-key": key}
     if slot.provider == "brave":
         return {"X-Subscription-Token": key}
-    if slot.provider == "firecrawl":
-        return {"x-firecrawl-api-key": key}
+    # Firecrawl ignores a key in any other header and answers from the anonymous allowance.
     return {"Authorization": f"Bearer {key}"}
 
 
@@ -360,35 +369,89 @@ async def call_brave(slot: Slot, arguments: dict[str, object]) -> CallToolResult
     )
 
 
-def direct_body(provider: Provider, arguments: dict[str, object], time_range: str | None) -> dict[str, object]:
-    """The provider's own request, from the arguments its MCP tool takes."""
-    if provider == "tavily":
-        return arguments | ({"time_range": time_range} if time_range else {})
-    # Exa refuses a `lite` request that carries any parameter outside a short list.
-    body = arguments | {"type": "lite", "contents": {"highlights": {"maxCharacters": 1200}}}
-    if time_range:
-        body["startPublishedDate"] = (datetime.now(UTC) - timedelta(days=DAYS[time_range])).isoformat()
+def direct_body(
+    provider: Provider, query: str, objective: str, max_results: int, time_range: str | None
+) -> dict[str, Any]:
+    """The provider's own request, in the mode that costs least of its free allowance."""
+    body: dict[str, Any]
+    days = DAYS[time_range] if time_range else 0
+    since = datetime.now(UTC) - timedelta(days=days)
+    if provider == "firecrawl":
+        body = {"query": query[:500], "limit": max_results, "highlights": {"maxCharacters": 1200}}
+        if time_range:
+            body["tbs"] = f"qdr:{time_range[0]}"
+    elif provider == "parallel":
+        settings: dict[str, Any] = {"max_results": max_results}
+        if time_range:
+            settings["source_policy"] = {"after_date": since.date().isoformat()}
+        keywords = query[:200]
+        body = {"search_queries": [keywords], "mode": "fast", "max_chars_total": 1200 * max_results}
+        body["advanced_settings"] = settings
+        # Parallel wants a goal only when it says more than the keywords do.
+        if objective != keywords:
+            body["objective"] = objective
+    elif provider == "tinyfish":
+        body = {"query": query}
+        if objective != query:
+            body["purpose"] = objective[:2000]
+        if time_range:
+            body["recency_minutes"] = days * 1440
+    elif provider == "tavily":
+        body = arguments_for(provider, query, objective, max_results)
+        if time_range:
+            body["time_range"] = time_range
+    else:
+        # Exa refuses a `lite` request that carries any parameter outside a short list.
+        body = arguments_for(provider, query, objective, max_results) | {"type": "lite"}
+        body["contents"] = {"highlights": {"maxCharacters": 1200}}
+        if time_range:
+            body["startPublishedDate"] = since.isoformat()
     return body
 
 
-async def call_direct(slot: Slot, body: dict[str, object]) -> CallToolResult:
-    async with httpx2.AsyncClient(headers=credential_headers(slot), timeout=20) as http:
-        response = await http.post(DIRECT_URLS[slot.provider], json=body)
-    response.raise_for_status()
+def plain_results(hits: list[dict[str, Any]]) -> CallToolResult:
+    """The same four fields for every result, whatever its source calls them."""
+
+    def first(hit: dict[str, Any], *names: str) -> Any:
+        return next((hit[name] for name in names if hit.get(name)), None)
+
     results = [
         {
             "title": hit.get("title") or hit["url"],
             "url": hit["url"],
-            "content": hit.get("content") or " ".join(hit.get("highlights") or []),
-            "published": hit.get("published_date") or hit.get("publishedDate"),
+            "content": first(hit, "content", "description", "snippet")
+            or " ".join(first(hit, "highlights", "excerpts") or []),
+            "published": first(hit, "published_date", "publishedDate", "publish_date", "date"),
         }
-        for hit in response.json().get("results", [])
+        for hit in hits
         if hit.get("url")
     ]
     return CallToolResult(
         content=[TextContent(type="text", text=json.dumps(results, ensure_ascii=False))],
         structured_content={"results": results},
     )
+
+
+async def call_direct(slot: Slot, body: dict[str, Any]) -> CallToolResult:
+    async with httpx2.AsyncClient(headers=credential_headers(slot), timeout=20) as http:
+        if slot.provider == "tinyfish":
+            response = await http.get(DIRECT_URLS[slot.provider], params=body)
+        else:
+            response = await http.post(DIRECT_URLS[slot.provider], json=body)
+    # TinyFish answers 429 both for a busy minute and for a used-up day, and only this tells them apart.
+    if response.status_code == 429 and "free_allowance_exhausted" in response.text:
+        return CallToolResult(content=[], structured_content={"code": "quota_exceeded"}, is_error=True)
+    response.raise_for_status()
+    answer = response.json()
+    return plain_results(answer["data"].get("web", []) if slot.provider == "firecrawl" else answer["results"])
+
+
+async def call_fallback(url: str, query: str, max_results: int) -> CallToolResult:
+    """Ask a metasearch engine that needs no account, such as SearXNG with its JSON format on."""
+    async with httpx2.AsyncClient(timeout=FALLBACK_S) as http:
+        response = await http.get(url, params={"q": query, "format": "json"})
+    response.raise_for_status()
+    return plain_results(response.json()["results"][:max_results])
 
 
 async def call_provider(slot: Slot, arguments: dict[str, object]) -> CallToolResult:
@@ -433,6 +496,16 @@ async def call_provider(slot: Slot, arguments: dict[str, object]) -> CallToolRes
         return result
 
 
+def answered(provider: str, account: str, attempts: list[dict[str, object]], result: CallToolResult) -> dict[str, Any]:
+    return {
+        "provider": provider,
+        "account": account,
+        "attempts": attempts,
+        "content": [block.model_dump(mode="json", by_alias=True) for block in result.content],
+        "data": result.structured_content,
+    }
+
+
 class SearchPool:
     def __init__(self, accounts: list[Account]) -> None:
         self.slots = make_slots(accounts)
@@ -458,14 +531,30 @@ class SearchPool:
 
     async def search(
         self, query: str, objective: str, max_results: int, preferred_provider: Provider | None = None
-    ) -> dict[str, object]:
-        return await self.ask(self.rotation(preferred_provider), query, objective, max_results)
+    ) -> dict[str, Any]:
+        """One answer from the first slot that has one, else from the fallback.
+
+        Only this asks the fallback. It may use `ask` itself, through the `/search` route.
+        """
+        found = await self.ask(self.rotation(preferred_provider), query, objective, max_results)
+        url = os.environ.get("SEARCH_FALLBACK_URL")
+        if "error" not in found or not url:
+            return found
+        result = None
+        # Any failure here leaves the providers' own errors as the answer.
+        with anyio.move_on_after(FALLBACK_S), suppress(Exception):
+            result = await call_fallback(url, query, max_results)
+        if result is None or not (result.structured_content or {})["results"]:
+            found["attempts"].append({"provider": "fallback", "account": "none", "status": "failed"})
+            return found
+        return answered("fallback", "none", found["attempts"], result)
 
     async def ask(
         self, slots: list[Slot], query: str, objective: str, max_results: int, time_range: str | None = None
-    ) -> dict[str, object]:
-        attempts = []
-        async with asyncio.timeout(100):
+    ) -> dict[str, Any]:
+        attempts: list[dict[str, object]] = []
+        # Not asyncio.timeout: it cancels once, and the SDK can lose that while it closes a hung session.
+        with anyio.move_on_after(PROVIDERS_S) as budget:
             for slot in slots:
                 # A key has no refreshed token to protect, so its searches can overlap.
                 async with nullcontext() if slot.direct else slot.lock:
@@ -474,22 +563,17 @@ class SearchPool:
                         continue
                     # An unrecognised failure sets no cooldown: the caller's own input may be the cause.
                     try:
-                        arguments = arguments_for(slot.provider, query, objective, max_results)
                         if slot.direct:
-                            arguments = direct_body(slot.provider, arguments, time_range)
+                            arguments = direct_body(slot.provider, query, objective, max_results, time_range)
+                        else:
+                            arguments = arguments_for(slot.provider, query, objective, max_results)
                         result = await call_provider(slot, arguments)
                     except Exception as exc:  # noqa: BLE001 - the SDK groups exceptions from several transports
                         failure = exception_failure(exc) or ("failed", 0)
                     else:
                         failure = result_failure(result)
                         if failure is None:
-                            return {
-                                "provider": slot.provider,
-                                "account": slot.name,
-                                "attempts": attempts,
-                                "content": [block.model_dump(mode="json", by_alias=True) for block in result.content],
-                                "data": result.structured_content,
-                            }
+                            return answered(slot.provider, slot.name, attempts, result)
                     reason, cooldown = failure
                     slot.until = time.monotonic() + cooldown
                     attempts.append(
@@ -500,6 +584,8 @@ class SearchPool:
                             "retry_after_seconds": cooldown,
                         }
                     )
+        if budget.cancelled_caught:
+            attempts.append({"provider": "all", "account": "none", "status": "out_of_time"})
         return {"error": "No free search provider could answer", "attempts": attempts}
 
 
@@ -564,7 +650,8 @@ async def search_one_provider(request: Request) -> JSONResponse:
     asked = request.query_params
     query, provider, time_range = asked.get("q", "").strip(), asked.get("provider"), asked.get("time_range") or None
     if not query or provider not in DIRECT_URLS or time_range not in (None, *DAYS):
-        return JSONResponse({"error": "Provide q, provider (exa or tavily) and an optional time_range"}, 400)
+        offered = ", ".join(DIRECT_URLS)
+        return JSONResponse({"error": f"Provide q, provider (one of {offered}) and an optional time_range"}, 400)
     accounts = current_pool()
     slots = [slot for slot in accounts.slots if slot.provider == provider and slot.direct]
     # Without an account there is nothing to ask, which is a choice and not a failure.

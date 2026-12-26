@@ -11,6 +11,8 @@ that one has no allowance left or fails.
 | 4 | Tavily contributed accounts, then anonymous |
 | 5 | Brave contributed accounts only |
 | 6 | Firecrawl contributed accounts, then anonymous |
+| 7 | TinyFish contributed accounts only |
+| Last | The fallback in `SEARCH_FALLBACK_URL`, only when every provider above fails |
 
 | Input | Behavior |
 | --- | --- |
@@ -19,7 +21,12 @@ that one has no allowance left or fails.
 | HTTP 429 / rate-limit error | Cool down that slot, honoring `Retry-After` |
 | Rejected account key / OAuth reconnection needed | Skip that account temporarily; keep the shared pool usable |
 | Any other failure | Send the same request to the next account/provider and report the attempt as `failed`, without a cooldown or the provider's own text |
-| No slot answers | MCP tool error with the attempted slots |
+| No slot answers within 70 seconds | Ask the fallback, which has 25 seconds of its own |
+| The fallback finds nothing, or there is none | MCP tool error with the attempted slots |
+
+`SEARCH_FALLBACK_URL` is the search address of a metasearch engine that needs no
+account, such as SearXNG with its JSON format on. That engine may use the route
+below, because the route never asks the fallback.
 
 `GET /search?provider=tavily&q=…` returns one provider's plain results, for a
 metasearch engine such as SearXNG that already asks the other providers itself.
@@ -27,7 +34,7 @@ It takes the same bearer token as the MCP endpoint.
 
 | Request | Behavior |
 | --- | --- |
-| `provider` | `exa` or `tavily`, from accounts with an API key. Never answered by another provider |
+| `provider` | `exa`, `firecrawl`, `parallel`, `tavily` or `tinyfish`, from accounts with an API key. Never answered by another provider |
 | `time_range` | Optional `day`, `week`, `month` or `year` |
 | First account used up or failing | The next account of the same provider answers |
 | Every account used up or failing | HTTP 503 with the attempts |
@@ -35,7 +42,8 @@ It takes the same bearer token as the MCP endpoint.
 
 Accounts are used in the order they are stored, so the second one starts when the
 first is used up. An account that is used up is tried again after an hour.
-Exa searches use its `lite` type, which costs the least credit.
+With an API key, Exa searches use its `lite` type and Parallel searches its `fast`
+mode, which cost the least credit.
 
 `SEARCH_KEYS_DIR` is the simplest way to add an account: a directory with one file
 per API key, named for its provider, such as `tavily_1` and `tavily_2`. Each file
@@ -56,7 +64,7 @@ accounts to get around its limits.
 | Account fields | Required value |
 | --- | --- |
 | `name` | Unique lower-case account label |
-| `provider` | `keenable`, `parallel`, `exa`, `tavily`, `brave` or `firecrawl` |
+| `provider` | `keenable`, `parallel`, `exa`, `tavily`, `brave`, `firecrawl` or `tinyfish` |
 | `billing_mode` | `free` |
 | `api_key` **or** `oauth` | API key, or, for Exa, Tavily and Firecrawl, the native MCPJam `oauth login --credentials-out` export from a public OAuth client |
 
