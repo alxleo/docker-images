@@ -30,7 +30,7 @@ Custom images build through the reusable `.github/workflows/build-custom-image.y
 | Type | How | Examples |
 |------|-----|---------|
 | **Custom images** | `*/Dockerfile` + pytest module + optional `.ci.json` | mcp-reddit, transmute |
-| **MCP images** | `mcp-images.json` -> purpose-fit Dockerfile | mcp-jira, mcp-slack |
+| **MCP images** | `mcp-images.json` -> purpose-fit Dockerfile | mcp-karakeep, mcp-slack |
 | **Patched upstream** | Clone at tag + minimal fix | mcp-auth-proxy (Alpine runtime — /bin/sh required by homelab compose) |
 
 ### Base Image Strategy

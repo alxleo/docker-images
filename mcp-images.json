@@ -10,30 +10,6 @@
     ]
   },
   {
-    "name": "mcp-confluence",
-    "dockerfile": "Dockerfile.npm",
-    "build_args": "MCP_PACKAGE=@aashari/mcp-server-atlassian-confluence@3.3.1",
-    "tag": "3.3.1",
-    "description": "Atlassian Confluence space and page search",
-    "secrets": [
-      "ATLASSIAN_API_TOKEN",
-      "ATLASSIAN_SITE_NAME",
-      "ATLASSIAN_USER_EMAIL"
-    ]
-  },
-  {
-    "name": "mcp-jira",
-    "dockerfile": "Dockerfile.npm",
-    "build_args": "MCP_PACKAGE=@aashari/mcp-server-atlassian-jira@3.3.1",
-    "tag": "3.3.1",
-    "description": "Atlassian Jira issues and project search",
-    "secrets": [
-      "ATLASSIAN_API_TOKEN",
-      "ATLASSIAN_SITE_NAME",
-      "ATLASSIAN_USER_EMAIL"
-    ]
-  },
-  {
     "name": "mcp-youtube",
     "dockerfile": "Dockerfile.python",
     "build_args": "MCP_PACKAGE=git+https://github.com/jkawamoto/mcp-youtube-transcript@v0.8.5\nMCP_ENTRYPOINT=mcp-youtube-transcript\nMCP_SDK_SPEC=mcp==2.4.1",

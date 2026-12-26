@@ -51,18 +51,17 @@ services:
       - slack_mcp_xoxp_token
 
   # Service with tool filtering — restrict which tools are exposed
-  # FILTER_EXCLUDE: block dangerous write operations
-  # FILTER_INCLUDE: allow only specific tools (alternative)
-  mcp-jira:
+  # FILTER_INCLUDE: allow only specific tools
+  # FILTER_EXCLUDE: block dangerous write operations (alternative)
+  mcp-karakeep:
     <<: *common
-    image: ghcr.io/alxleo/mcp-jira:latest
-    container_name: mcp-jira
+    image: ghcr.io/alxleo/mcp-karakeep:latest
+    container_name: mcp-karakeep
     environment:
-      FILTER_EXCLUDE: "delete_issue create_issue update_issue"
+      FILTER_INCLUDE: "search-bookmarks get-bookmark get-lists"
     secrets:
-      - atlassian_api_token
-      - atlassian_user_email
-      - atlassian_site_name
+      - karakeep_api_key
+      - karakeep_api_addr
 
 # Secrets reference files on the host (not checked into git)
 # Create these files with your API keys before running:
@@ -70,9 +69,7 @@ services:
 secrets:
   slack_mcp_xoxp_token:
     file: ./secrets/slack_mcp_xoxp_token
-  atlassian_api_token:
-    file: ./secrets/atlassian_api_token
-  atlassian_user_email:
-    file: ./secrets/atlassian_user_email
-  atlassian_site_name:
-    file: ./secrets/atlassian_site_name
+  karakeep_api_key:
+    file: ./secrets/karakeep_api_key
+  karakeep_api_addr:
+    file: ./secrets/karakeep_api_addr

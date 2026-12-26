@@ -56,36 +56,6 @@
       ]
     },
     {
-      "name": "mcp-confluence",
-      "port": 19109,
-      "state": "ready",
-      "source": {
-        "type": "npx",
-        "package": "@aashari/mcp-server-atlassian-confluence",
-        "version": "3.3.1"
-      },
-      "secrets": [
-        {"name": "ATLASSIAN_API_TOKEN", "target": "ATLASSIAN_API_TOKEN"},
-        {"name": "ATLASSIAN_SITE_NAME", "target": "ATLASSIAN_SITE_NAME"},
-        {"name": "ATLASSIAN_USER_EMAIL", "target": "ATLASSIAN_USER_EMAIL"}
-      ]
-    },
-    {
-      "name": "mcp-jira",
-      "port": 19110,
-      "state": "ready",
-      "source": {
-        "type": "npx",
-        "package": "@aashari/mcp-server-atlassian-jira",
-        "version": "3.3.1"
-      },
-      "secrets": [
-        {"name": "ATLASSIAN_API_TOKEN", "target": "ATLASSIAN_API_TOKEN"},
-        {"name": "ATLASSIAN_SITE_NAME", "target": "ATLASSIAN_SITE_NAME"},
-        {"name": "ATLASSIAN_USER_EMAIL", "target": "ATLASSIAN_USER_EMAIL"}
-      ]
-    },
-    {
       "name": "mcp-youtube",
       "port": 19111,
       "state": "legacy-wrapper",
