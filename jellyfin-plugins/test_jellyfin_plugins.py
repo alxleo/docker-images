@@ -20,6 +20,7 @@ def test_plugins_copy_out_unprivileged(docker, image_ref):
         "./theintrodb/TheIntroDB.dll",
         "./open-subtitles/Jellyfin.Plugin.OpenSubtitles.dll",
         "./vod/Jellyfin.Plugin.VOD.dll",
+        "./plex-tv/Jellyfin.Plugin.PlexTV.dll",
     } - set(copied)
     assert not missing
     # Jellyfin writes meta.json itself; a packaged one turns automatic updates on.
