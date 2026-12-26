@@ -37,8 +37,10 @@ from mcp import ClientSession
 Provider = Literal["keenable", "parallel", "exa", "tavily", "brave", "firecrawl", "tinyfish"]
 DAYS = {"day": 1, "week": 7, "month": 30, "year": 365}
 ORDER: tuple[Provider, ...] = ("keenable", "parallel", "exa", "tavily", "brave", "firecrawl", "tinyfish")
-# Seconds for all the providers together, then for the fallback. Slow providers cannot use up its time.
-PROVIDERS_S, FALLBACK_S = 70, 25
+# Seconds for all the providers together, and for the metasearch engine. Neither can use up the other's time.
+PROVIDERS_S, METASEARCH_S = 70, 25
+# Seconds each account but the last has on the `/search` route, whose caller soon stops waiting.
+STAND_IN_S = 2
 # Brave hosts no MCP and has no anonymous tier.
 BRAVE_URL = "https://api.search.brave.com/res/v1/web/search"
 # With an API key, these answer in one request instead of an MCP session, as plain results.
@@ -446,12 +448,19 @@ async def call_direct(slot: Slot, body: dict[str, Any]) -> CallToolResult:
     return plain_results(answer["data"].get("web", []) if slot.provider == "firecrawl" else answer["results"])
 
 
-async def call_fallback(url: str, query: str, max_results: int) -> CallToolResult:
-    """Ask a metasearch engine that needs no account, such as SearXNG with its JSON format on."""
-    async with httpx2.AsyncClient(timeout=FALLBACK_S) as http:
-        response = await http.get(url, params={"q": query, "format": "json"})
-    response.raise_for_status()
-    return plain_results(response.json()["results"][:max_results])
+async def ask_metasearch(query: str, max_results: int, attempts: list[dict[str, object]]) -> dict[str, Any] | None:
+    """The answer of a metasearch engine, such as SearXNG with its JSON format on. A failure is only noted."""
+    url = os.environ.get("METASEARCH_URL")
+    if not url:
+        return None
+    with anyio.move_on_after(METASEARCH_S), suppress(Exception):
+        async with httpx2.AsyncClient(timeout=METASEARCH_S) as http:
+            response = await http.get(url, params={"q": query, "format": "json"})
+        response.raise_for_status()
+        if hits := response.json()["results"][:max_results]:
+            return answered("metasearch", "none", attempts, plain_results(hits))
+    attempts.append({"provider": "metasearch", "account": "none", "status": "failed"})
+    return None
 
 
 async def call_provider(slot: Slot, arguments: dict[str, object]) -> CallToolResult:
@@ -532,26 +541,30 @@ class SearchPool:
     async def search(
         self, query: str, objective: str, max_results: int, preferred_provider: Provider | None = None
     ) -> dict[str, Any]:
-        """One answer from the first slot that has one, else from the fallback.
+        """One answer: the metasearch engine's, which combines sources, else the first from a provider.
 
-        Only this asks the fallback. It may use `ask` itself, through the `/search` route.
+        A preferred provider goes first, and the engine is then the last resort. Only this asks
+        the engine. It may use `ask` itself, through the `/search` route.
         """
+        attempts: list[dict[str, object]] = []
+        if preferred_provider is None and (found := await ask_metasearch(query, max_results, attempts)):
+            return found
         found = await self.ask(self.rotation(preferred_provider), query, objective, max_results)
-        url = os.environ.get("SEARCH_FALLBACK_URL")
-        if "error" not in found or not url:
-            return found
-        result = None
-        # Any failure here leaves the providers' own errors as the answer.
-        with anyio.move_on_after(FALLBACK_S), suppress(Exception):
-            result = await call_fallback(url, query, max_results)
-        if result is None or not (result.structured_content or {})["results"]:
-            found["attempts"].append({"provider": "fallback", "account": "none", "status": "failed"})
-            return found
-        return answered("fallback", "none", found["attempts"], result)
+        found["attempts"][:0] = attempts
+        if "error" in found and preferred_provider is not None:
+            return await ask_metasearch(query, max_results, found["attempts"]) or found
+        return found
 
     async def ask(
-        self, slots: list[Slot], query: str, objective: str, max_results: int, time_range: str | None = None
+        self,
+        slots: list[Slot],
+        query: str,
+        objective: str,
+        max_results: int,
+        time_range: str | None = None,
+        each_s: float | None = None,
     ) -> dict[str, Any]:
+        """One answer from the first slot that has one. `each_s` limits every slot but the last."""
         attempts: list[dict[str, object]] = []
         # Not asyncio.timeout: it cancels once, and the SDK can lose that while it closes a hung session.
         with anyio.move_on_after(PROVIDERS_S) as budget:
@@ -567,12 +580,16 @@ class SearchPool:
                             arguments = direct_body(slot.provider, query, objective, max_results, time_range)
                         else:
                             arguments = arguments_for(slot.provider, query, objective, max_results)
-                        result = await call_provider(slot, arguments)
+                        result = None
+                        with anyio.move_on_after(None if slot is slots[-1] else each_s):
+                            result = await call_provider(slot, arguments)
                     except Exception as exc:  # noqa: BLE001 - the SDK groups exceptions from several transports
                         failure = exception_failure(exc) or ("failed", 0)
                     else:
-                        failure = result_failure(result)
-                        if failure is None:
+                        if result is None:
+                            # Left alone for a minute, so that an outage does not slow every search.
+                            failure = ("too_slow", 60)
+                        elif (failure := result_failure(result)) is None:
                             return answered(slot.provider, slot.name, attempts, result)
                     reason, cooldown = failure
                     slot.until = time.monotonic() + cooldown
@@ -632,9 +649,11 @@ async def require_gateway_token(request: Request, call_next):
 async def search(
     query: str, objective: str = "", max_results: int = 5, preferred_provider: Provider | None = None
 ) -> dict[str, object]:
-    """Search the public web using free access, switching provider/account when quota is exhausted.
+    """Search the public web using free access.
 
-    Returns the provider and its original results. Providers take turns; optionally name one to try first.
+    Combines several search engines where the server has a metasearch engine, else asks one provider and
+    switches provider/account when quota is exhausted. Optionally name one provider to try first; the answer
+    then holds its original results.
     """
     if not query.strip() or len(query) > 2000 or len(objective) > 5000 or not 1 <= max_results <= 10:
         raise ValueError("Provide a query up to 2000 characters, an objective up to 5000 characters, and 1–10 results")
@@ -646,18 +665,21 @@ async def search(
 
 @mcp.custom_route("/search", methods=["GET"], include_in_schema=False)
 async def search_one_provider(request: Request) -> JSONResponse:
-    """Plain results from one provider's keyed accounts, for a metasearch engine that asks the others itself."""
+    """Plain results from the first named provider with an account that answers, for a metasearch engine."""
     asked = request.query_params
-    query, provider, time_range = asked.get("q", "").strip(), asked.get("provider"), asked.get("time_range") or None
-    if not query or provider not in DIRECT_URLS or time_range not in (None, *DAYS):
+    query, time_range = asked.get("q", "").strip(), asked.get("time_range") or None
+    providers = asked.get("provider", "").split(",")
+    if not query or not set(providers) <= DIRECT_URLS.keys() or time_range not in (None, *DAYS):
         offered = ", ".join(DIRECT_URLS)
-        return JSONResponse({"error": f"Provide q, provider (one of {offered}) and an optional time_range"}, 400)
+        return JSONResponse(
+            {"error": f"Provide q, provider (any of {offered}, in the order to try) and an optional time_range"}, 400
+        )
     accounts = current_pool()
-    slots = [slot for slot in accounts.slots if slot.provider == provider and slot.direct]
+    slots = [slot for name in providers for slot in accounts.slots if slot.provider == name and slot.direct]
     # Without an account there is nothing to ask, which is a choice and not a failure.
     if not slots:
         return JSONResponse({"results": []})
-    result = await accounts.ask(slots, query[:2000], query[:2000], 10, time_range)
+    result = await accounts.ask(slots, query[:2000], query[:2000], 10, time_range, each_s=STAND_IN_S)
     if "error" in result:
         return JSONResponse(result, 503)
     return JSONResponse(result["data"])
