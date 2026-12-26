@@ -1,6 +1,6 @@
 # Automatic free search
 
-Providers take turns. Each search starts with the next provider and moves on when that one has no allowance left or fails.
+A search goes to the metasearch engine in `METASEARCH_URL`, which combines several sources. Without one, or when it fails, providers take turns: each search starts with the next provider and moves on when that one has no allowance left or fails.
 
 | Turn | Free search pool |
 | --- | --- |
@@ -11,29 +11,29 @@ Providers take turns. Each search starts with the next provider and moves on whe
 | 5 | Brave contributed accounts only |
 | 6 | Firecrawl contributed accounts, then anonymous |
 | 7 | TinyFish contributed accounts only |
-| Last | The fallback in `SEARCH_FALLBACK_URL`, only when every provider above fails |
 
 | Input | Behavior |
 | --- | --- |
-| `query`, optional `objective`, `max_results`, `preferred_provider` | One read-only search; a preferred provider goes first without using up a turn; result count is passed where supported |
+| `query`, optional `objective`, `max_results`, `preferred_provider` | One read-only search; a preferred provider goes first without using up a turn, and the metasearch engine is then the last resort; result count is passed where supported |
 | Provider quota error, including an MCP error inside HTTP 200 | Try the next account/provider and report the attempts |
 | HTTP 429 / rate-limit error | Cool down that slot, honoring `Retry-After` |
 | Rejected account key / OAuth reconnection needed | Skip that account temporarily; keep the shared pool usable |
 | Any other failure | Send the same request to the next account/provider and report the attempt as `failed`, without a cooldown or the provider's own text |
-| No slot answers within 70 seconds | Ask the fallback, which has 25 seconds of its own |
-| The fallback finds nothing, or there is none | MCP tool error with the attempted slots |
+| The metasearch engine has not answered in 25 seconds, or the providers in 70 | Stop waiting and ask the other |
+| Nothing answers | MCP tool error with the attempted slots |
 
-`SEARCH_FALLBACK_URL` is the search address of a metasearch engine that needs no account, such as SearXNG with its JSON format on. That engine may use the route below, because the route never asks the fallback.
+`METASEARCH_URL` is the search address of a metasearch engine that needs no account, such as SearXNG with its JSON format on. That engine may use the route below, because the route never asks the engine back.
 
-`GET /search?provider=tavily&q=…` returns one provider's plain results, for a metasearch engine such as SearXNG that already asks the other providers itself. It takes the same bearer token as the MCP endpoint.
+`GET /search?provider=exa,parallel&q=…` returns the plain results of one provider, for a metasearch engine such as SearXNG. The rest of the list stands in, in order, when the first cannot answer. It takes the same bearer token as the MCP endpoint.
 
 | Request | Behavior |
 | --- | --- |
-| `provider` | `exa`, `firecrawl`, `parallel`, `tavily` or `tinyfish`, from accounts with an API key. Never answered by another provider |
+| `provider` | One or more of `exa`, `firecrawl`, `parallel`, `tavily` and `tinyfish`, from accounts with an API key. Never answered by a provider it does not name |
 | `time_range` | Optional `day`, `week`, `month` or `year` |
-| First account used up or failing | The next account of the same provider answers |
-| Every account used up or failing | HTTP 503 with the attempts |
-| No account stored for that provider | An empty result list |
+| An account is used up or failing | The next account answers, then the next provider named |
+| An account takes over 2 seconds, and another provider named is ready | The same, and the slow account is left alone for a minute |
+| Nothing has answered in 5.5 seconds, or every account is used up or failing | HTTP 503 with the attempts, and no more requests |
+| No account stored for any of them | An empty result list |
 
 Accounts are used in the order they are stored, so the second one starts when the first is used up. An account that is used up is tried again after an hour. With an API key, Exa searches use its `lite` type and Parallel searches its `fast` mode, which cost the least credit.
 

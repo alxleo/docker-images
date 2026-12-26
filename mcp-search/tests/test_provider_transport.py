@@ -302,30 +302,42 @@ def test_each_documented_request_and_answer(connect, ask, provider, key_header, 
     assert (json.loads(request.content) if request.method == "POST" else dict(request.url.params)) == expected
 
 
-FALLBACK = "http://metasearch.example/search"
+METASEARCH = "http://metasearch.example/search"
 
 
-def test_the_fallback_answers_when_every_provider_fails(monkeypatch, connect):
-    monkeypatch.setenv("SEARCH_FALLBACK_URL", FALLBACK)
+@pytest.mark.parametrize(
+    ("preferred", "engine_up", "providers_up", "answers", "attempts"),
+    [
+        (None, True, True, "metasearch", []),
+        (None, False, True, "keenable", ["metasearch"]),
+        ("parallel", True, True, "parallel", []),
+        ("parallel", True, False, "metasearch", ["parallel", "exa", "tavily", "firecrawl", "keenable"]),
+    ],
+)
+def test_the_metasearch_engine_answers_first_unless_a_provider_is_preferred(
+    monkeypatch, connect, preferred, engine_up, providers_up, answers, attempts
+):
+    monkeypatch.setenv("METASEARCH_URL", METASEARCH)
     asked = []
 
     def handler(request):
         if request.url.host != "metasearch.example":
-            return httpx2.Response(500)
+            return mcp_response(request) if providers_up else httpx2.Response(500)
         asked.append(dict(request.url.params))
         hits = [{"title": f"T{n}", "url": f"https://example.com/{n}", "content": "C"} for n in range(9)]
-        return httpx2.Response(200, json={"results": hits})
+        return httpx2.Response(200 if engine_up else 502, json={"results": hits})
 
     connect(handler)
-    result = asyncio.run(server.SearchPool([]).search("a & b", "goal", 3))
+    result = asyncio.run(server.SearchPool([]).search("a & b", "goal", 3, preferred))
 
-    assert asked == [{"q": "a & b", "format": "json"}]
-    assert (result["provider"], len(result["data"]["results"])) == ("fallback", 3)
-    assert {attempt["status"] for attempt in result["attempts"]} == {"failed"}
+    assert (result["provider"], [a["provider"] for a in result["attempts"]]) == (answers, attempts)
+    if answers == "metasearch":
+        assert asked == [{"q": "a & b", "format": "json"}]
+        assert len(result["data"]["results"]) == 3
 
 
-def test_a_provider_that_hangs_leaves_the_fallback_its_time(monkeypatch, connect):
-    monkeypatch.setenv("SEARCH_FALLBACK_URL", FALLBACK)
+def test_a_provider_that_hangs_leaves_the_metasearch_engine_its_time(monkeypatch, connect):
+    monkeypatch.setenv("METASEARCH_URL", METASEARCH)
     monkeypatch.setattr(server, "PROVIDERS_S", 0.2)
     searched = []
 
@@ -344,15 +356,15 @@ def test_a_provider_that_hangs_leaves_the_fallback_its_time(monkeypatch, connect
         return response
 
     connect(handler)
-    result = asyncio.run(server.SearchPool([]).search("q", "q", 3))
+    result = asyncio.run(server.SearchPool([]).search("q", "q", 3, "keenable"))
 
     assert len(searched) == 1
-    assert (result["provider"], [a["status"] for a in result["attempts"]]) == ("fallback", ["out_of_time"])
+    assert (result["provider"], [a["status"] for a in result["attempts"]]) == ("metasearch", ["out_of_time"])
 
 
-def test_the_fallback_is_never_asked_for_one_providers_results(monkeypatch, connect, ask):
-    # The fallback itself uses this route, so asking it back would never end.
-    monkeypatch.setenv("SEARCH_FALLBACK_URL", FALLBACK)
+def test_the_metasearch_engine_is_never_asked_for_a_named_providers_results(monkeypatch, connect, ask):
+    # The engine itself uses this route, so asking it back would never end.
+    monkeypatch.setenv("METASEARCH_URL", METASEARCH)
     asked = set()
 
     def handler(request):
@@ -365,15 +377,75 @@ def test_the_fallback_is_never_asked_for_one_providers_results(monkeypatch, conn
 
 
 @pytest.mark.parametrize("reply", [httpx2.Response(502), httpx2.Response(200, json={"results": []})])
-def test_a_fallback_without_results_is_reported_as_a_failure(monkeypatch, connect, reply):
-    monkeypatch.setenv("SEARCH_FALLBACK_URL", FALLBACK)
+def test_a_search_nothing_can_answer_reports_every_attempt(monkeypatch, connect, reply):
+    monkeypatch.setenv("METASEARCH_URL", METASEARCH)
     connect(lambda request: reply if request.url.host == "metasearch.example" else httpx2.Response(500))
     result = asyncio.run(server.SearchPool([]).search("q", "q", 3))
     assert "error" in result
-    assert result["attempts"][-1] == {"provider": "fallback", "account": "none", "status": "failed"}
+    assert result["attempts"][0] == {"provider": "metasearch", "account": "none", "status": "failed"}
+    assert len(result["attempts"]) == 6
 
 
-@pytest.mark.parametrize("asked", ["provider=tavily", "provider=brave&q=a", "provider=exa&q=a&time_range=decade"])
+@pytest.mark.parametrize("fault", ["used up", "hangs"])
+def test_the_next_named_provider_stands_in_when_the_first_cannot_answer(monkeypatch, connect, ask, fault):
+    monkeypatch.setattr(server, "STAND_IN_S", 0.1)
+    asked = []
+
+    async def handler(request):
+        asked.append(request.url.host)
+        if request.url.host == "api.exa.ai":
+            if fault == "hangs":
+                await asyncio.sleep(5)
+            return httpx2.Response(402)
+        return httpx2.Response(200, json={"results": [{"title": "T", "url": "https://example.com"}]})
+
+    connect(handler)
+    status, body = ask("provider=exa,parallel,tavily&q=a")
+    assert (status, body["results"][0]["url"]) == (200, "https://example.com")
+    assert asked == ["api.exa.ai", "api.exa.ai", "api.parallel.ai"]
+
+    # The next search goes straight to the stand-in.
+    assert ask("provider=exa,parallel,tavily&q=b")[0] == 200
+    assert asked[3:] == ["api.parallel.ai"]
+
+
+@pytest.mark.parametrize("named", ["tavily", "tavily,exa"])
+def test_a_slow_account_is_not_cut_short_when_no_other_provider_is_ready(monkeypatch, connect, ask, named):
+    monkeypatch.setattr(server, "STAND_IN_S", 0.05)
+    asked = []
+
+    async def handler(request):
+        asked.append(request.url.host)
+        if request.url.host == "api.exa.ai":
+            return httpx2.Response(402)
+        await asyncio.sleep(0.2)
+        return httpx2.Response(200, json={"results": [{"title": "T", "url": "https://example.com"}]})
+
+    connect(handler)
+    ask("provider=exa&q=a")  # Uses up both Exa accounts.
+    asked.clear()
+    assert ask(f"provider={named}&q=b")[0] == 200
+    assert asked == ["api.tavily.com"]
+
+
+def test_the_route_stops_asking_once_its_caller_has_gone(monkeypatch, connect, ask):
+    monkeypatch.setattr(server, "HURRY_S", 0.25)
+    monkeypatch.setattr(server, "STAND_IN_S", 0.1)
+    asked = []
+
+    async def handler(request):
+        asked.append(request.url.host)
+        await asyncio.sleep(5)
+
+    connect(handler)
+    status, body = ask("provider=exa,parallel,tinyfish,tavily&q=a")
+    assert (status, [a["status"] for a in body["attempts"]]) == (503, ["too_slow", "too_slow", "out_of_time"])
+    assert asked == ["api.exa.ai", "api.exa.ai", "api.parallel.ai"]
+
+
+@pytest.mark.parametrize(
+    "asked", ["provider=tavily", "q=a", "provider=exa,brave&q=a", "provider=exa&q=a&time_range=decade"]
+)
 def test_a_request_the_route_cannot_answer_reaches_no_provider(connect, ask, asked):
     connect(lambda _request: pytest.fail("a provider was asked"))
     assert ask(asked)[0] == 400
