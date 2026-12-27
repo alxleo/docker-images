@@ -356,7 +356,8 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       # PRs: build amd64, load it, then run image and MCP protocol contracts.
-      # Push: multi-platform build + push, then the same tests before signing
+      # Push: multi-platform build pushed by digest, tested and signed. Tags move
+      # last, because updaters watch them and check the signature.
       - name: Build & push
         id: push
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
@@ -365,13 +366,16 @@ jobs:
           file: mcp/${{ matrix.dockerfile }}
           build-args: ${{ matrix.build_args }}
           platforms: ${{ github.event_name != 'pull_request' && 'linux/amd64,linux/arm64' || 'linux/amd64' }}
-          push: ${{ github.event_name != 'pull_request' }}
+          push: false
           load: ${{ github.event_name == 'pull_request' }}
           cache-from: type=gha,scope=mcp-${{ matrix.name }}
           cache-to: ${{ github.event_name != 'pull_request' && format('type=gha,scope=mcp-{0},mode=min', matrix.name) || '' }}
-          tags: |
-            ghcr.io/alxleo/${{ matrix.name }}:${{ matrix.tag }}
-            ghcr.io/alxleo/${{ matrix.name }}:latest
+          outputs: >-
+            ${{ github.event_name != 'pull_request' &&
+                format('type=image,name=ghcr.io/alxleo/{0},push-by-digest=true,name-canonical=true,push=true', matrix.name) || '' }}
+          tags: >-
+            ${{ github.event_name == 'pull_request' &&
+                format('ghcr.io/alxleo/{0}:{1}', matrix.name, matrix.tag) || '' }}
       - name: Run image contract tests
         if: >-
           toJson(matrix.test_commands) != 'null' &&
@@ -379,7 +383,7 @@ jobs:
         env:
           GITHUB_WORKSPACE: ${{ github.workspace }}
           IMAGE_NAME: ${{ matrix.name }}
-          IMAGE_REF: ghcr.io/alxleo/${{ matrix.name }}:${{ matrix.tag }}
+          IMAGE_REF: ghcr.io/alxleo/${{ matrix.name }}${{ github.event_name == 'pull_request' && format(':{0}', matrix.tag) || format('@{0}', steps.push.outputs.digest) }}
           TEST_COMMANDS: ${{ toJson(matrix.test_commands) }}
         shell: bash
         run: |
@@ -401,7 +405,7 @@ jobs:
         env:
           CONTRACT: ${{ matrix.contract }}
           IMAGE_NAME: ${{ matrix.name }}
-          IMAGE_REF: ghcr.io/alxleo/${{ matrix.name }}:${{ matrix.tag }}
+          IMAGE_REF: ghcr.io/alxleo/${{ matrix.name }}${{ github.event_name == 'pull_request' && format(':{0}', matrix.tag) || format('@{0}', steps.push.outputs.digest) }}
           SMOKE_ENV: ${{ toJson(matrix.smoke_env) }}
         shell: bash
         run: |
@@ -421,6 +425,13 @@ jobs:
         with:
           subject-name: ghcr.io/alxleo/${{ matrix.name }}
           subject-digest: ${{ steps.push.outputs.digest }}
+      - name: Advance tags to the signed image
+        if: github.event_name != 'pull_request'
+        env:
+          IMAGE: ghcr.io/alxleo/${{ matrix.name }}
+          IMAGE_TAG: ${{ matrix.tag }}
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: docker buildx imagetools create --prefer-index=false --tag "$IMAGE:$IMAGE_TAG" --tag "$IMAGE:latest" "$IMAGE@$DIGEST"
 
   # Smoke test: validates entrypoint.py -> mcp-proxy -> MCP server chain
   # Exercises the Karakeep npm image through the full MCP handshake.
