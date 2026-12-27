@@ -23,7 +23,7 @@ Tests are not a `.ci.json` field. Each image's acceptance tests live in `<dir>/t
 
 ### Build Flow
 
-Custom images build through the reusable `.github/workflows/build-custom-image.yml`: a native-architecture matrix builds and tests each platform, then publishes the tested digests. BuildKit is `docker.io/moby/buildkit`, digest-pinned. `.github/actions/build-image/action.yml` (QEMU -> buildx -> build with GHA cache) is kept, but no workflow in this repository calls it. Vulnerability scanning runs weekly in `maintenance.yml`, not inline. Trivy exceptions live beside the image: `.trivyignore.yaml` scopes each CVE to one file path inside the image (so a tool version bump expires it), plain `.trivyignore` applies image-wide; an image may carry only one of the two.
+Custom images build through the reusable `.github/workflows/build-custom-image.yml`: a native-architecture matrix builds and tests each platform, then publishes the tested digests. Only `main` publishes. Each published digest gets a signed GitHub attestation after its tests pass, and homelab updates by itself only to digests that have one (`gh attestation verify oci://ghcr.io/alxleo/<image>@<digest> --repo alxleo/docker-images --source-ref refs/heads/main`). BuildKit is `docker.io/moby/buildkit`, digest-pinned. `.github/actions/build-image/action.yml` (QEMU -> buildx -> build with GHA cache) is kept, but no workflow in this repository calls it. Vulnerability scanning runs weekly in `maintenance.yml`, not inline. Trivy exceptions live beside the image: `.trivyignore.yaml` scopes each CVE to one file path inside the image (so a tool version bump expires it), plain `.trivyignore` applies image-wide; an image may carry only one of the two.
 
 ### Image Types
 
