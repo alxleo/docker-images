@@ -265,6 +265,8 @@ jobs:
     permissions:
       contents: write  # push the per-image build version tag
       packages: write  # publish the tested manifest and final tags to GHCR
+      id-token: write  # sign the published digest
+      attestations: write  # store that signature
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -286,13 +288,12 @@ jobs:
             [registry."docker.io"]
               mirrors = ["mirror.gcr.io"]
 
-      - name: Merge tested digests and advance tags
+      # Release tags move last: updaters watch them and check the signature.
+      - name: Merge tested digests
+        id: merge
         env:
           IMAGE_NAME: ${{ inputs.name }}
-          IMAGE_TAG: ${{ inputs.tag }}
           IMAGE_PLATFORMS: ${{ inputs.platforms }}
-          IMAGE_VERSION: ${{ inputs.version }}
-          TAG_NAME: ${{ inputs.tag_name }}
           DIGEST_AMD64: ${{ needs.build.outputs.digest_amd64 }}
           DIGEST_ARM64: ${{ needs.build.outputs.digest_arm64 }}
         run: |
@@ -317,19 +318,38 @@ jobs:
           done < <(tr ',' '\n' <<< "${IMAGE_PLATFORMS}")
           test "${#sources[@]}" -gt 0
 
-          create_args=(
-            --tag "${image}:${IMAGE_TAG}"
-          )
+          # Take the digest from this command. Anyone who can push a package could
+          # move the tag before it is read back.
+          docker buildx imagetools create --prefer-index=false \
+            --metadata-file "$RUNNER_TEMP/merged.json" --tag "${image}:candidate" "${sources[@]}"
+          jq -er '"digest=" + (."containerimage.descriptor".digest // error("no digest"))' \
+            "$RUNNER_TEMP/merged.json" >> "$GITHUB_OUTPUT"
+
+      # Homelab updates by itself only to images signed here.
+      - name: Sign the merged image
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ghcr.io/${{ env.OWNER }}/${{ inputs.name }}
+          subject-digest: ${{ steps.merge.outputs.digest }}
+
+      - name: Advance tags to the signed image
+        env:
+          IMAGE_NAME: ${{ inputs.name }}
+          IMAGE_TAG: ${{ inputs.tag }}
+          IMAGE_VERSION: ${{ inputs.version }}
+          TAG_NAME: ${{ inputs.tag_name }}
+          DIGEST: ${{ steps.merge.outputs.digest }}
+        run: |
+          set -euo pipefail
+          image="${REGISTRY}/${OWNER}/${IMAGE_NAME}"
+          create_args=(--prefer-index=false --tag "${image}:${IMAGE_TAG}")
           if [[ "$IMAGE_TAG" != 'latest' ]]; then
             create_args+=(--tag "${image}:latest")
           fi
           if [[ -n "$IMAGE_VERSION" ]]; then
             create_args+=(--tag "${image}:${IMAGE_VERSION}")
           fi
-          if [[ "${#sources[@]}" -eq 1 ]]; then
-            create_args+=(--prefer-index=false)
-          fi
-          docker buildx imagetools create "${create_args[@]}" "${sources[@]}"
+          docker buildx imagetools create "${create_args[@]}" "${image}@${DIGEST}"
           docker buildx imagetools inspect "${image}:${IMAGE_TAG}"
 
           # The version was reserved once for the image before either native
