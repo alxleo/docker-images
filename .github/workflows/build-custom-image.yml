@@ -332,10 +332,13 @@ jobs:
           if [[ "${#sources[@]}" -eq 1 ]]; then
             create_args+=(--prefer-index=false)
           fi
-          docker buildx imagetools create "${create_args[@]}" "${sources[@]}"
+          # Sign what this command pushed. Anyone who can push a package could
+          # move the tag before it is read back.
+          docker buildx imagetools create --metadata-file "$RUNNER_TEMP/published.json" \
+            "${create_args[@]}" "${sources[@]}"
           docker buildx imagetools inspect "${image}:${IMAGE_TAG}"
-          digest=$(docker buildx imagetools inspect "${image}:${IMAGE_VERSION:-$IMAGE_TAG}" --format '{{.Manifest.Digest}}')
-          echo "digest=${digest}" >> "$GITHUB_OUTPUT"
+          jq -er '"digest=" + (."containerimage.descriptor".digest // error("no digest"))' \
+            "$RUNNER_TEMP/published.json" >> "$GITHUB_OUTPUT"
 
           # The version was reserved once for the image before either native
           # build started, and is tagged only after all tested digests merged.
