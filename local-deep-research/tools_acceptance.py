@@ -18,12 +18,15 @@ from mcp.client.streamable_http import streamablehttp_client
 
 from mcp import ClientSession
 
+# The shared linter has a newer mcp than this image, with other names.
+# pyright: reportAttributeAccessIssue=false
+
 SITE = f"http://127.0.0.1:{os.environ.get('TOOLS_PORT', '8080')}"
 SLOW = float(os.environ.get("TOOLS_SLOW_SECONDS", "9"))
 failures = []
 
 
-def check(what, actual, expected=True):
+def check(what: str, actual: object, expected: object = True):
     if actual != expected:
         failures.append(f"{what}: expected {expected!r}, got {actual!r}")
 
@@ -46,19 +49,23 @@ class Stand(BaseHTTPRequestHandler):
     def do_POST(self):
         asked = json.loads(self.rfile.read(int(self.headers["content-length"])))
         searched = any(message["role"] == "tool" for message in asked["messages"])
-        delta, reason = {"role": "assistant", "content": "It is on 14 March [1]."}, "stop"
+        message, reason = {"role": "assistant", "content": "It is on 14 March [1]."}, "stop"
         if asked.get("tools") and not searched:
             if "SLOW" in json.dumps(asked["messages"]):
                 time.sleep(SLOW)
             call = {"name": "web_search", "arguments": '{"query": "festival date"}'}
-            delta = {"role": "assistant", "tool_calls": [{"index": 0, "id": "c1", "type": "function", "function": call}]}
+            message = {"role": "assistant", "tool_calls": [{"index": 0, "id": "c1", "type": "function", "function": call}]}
             reason = "tool_calls"
-        chunk = {"id": "1", "object": "chat.completion.chunk", "created": 1, "model": asked["model"]}
+        base = {"id": "1", "created": 1, "model": asked["model"]}
+        if not asked.get("stream"):
+            choice = {"index": 0, "message": message, "finish_reason": reason}
+            self.reply(json.dumps({**base, "object": "chat.completion", "choices": [choice]}).encode())
+            return
         events = [
-            {**chunk, "choices": [{"index": 0, "delta": delta, "finish_reason": None}]},
-            {**chunk, "choices": [{"index": 0, "delta": {}, "finish_reason": reason}]},
+            json.dumps({**base, "object": "chat.completion.chunk", "choices": [{"index": 0, "delta": delta, "finish_reason": end}]})
+            for delta, end in ((message, None), ({}, reason))
         ]
-        self.reply("".join(f"data: {json.dumps(e)}\n\n" for e in [*events, "[DONE]"]).replace('"[DONE]"', "[DONE]").encode(), "text/event-stream")
+        self.reply("".join(f"data: {event}\n\n" for event in [*events, "[DONE]"]).encode(), "text/event-stream")
 
 
 async def call(tool, **arguments):

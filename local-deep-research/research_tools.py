@@ -16,7 +16,7 @@ import sys
 import time
 from dataclasses import dataclass, field
 
-from mcp.server.fastmcp import FastMCP
+from mcp.server.fastmcp import FastMCP  # pyright: ignore[reportAttributeAccessIssue]  # the shared linter has a newer mcp
 from mcp.server.fastmcp.exceptions import ToolError
 from starlette.responses import PlainTextResponse
 
