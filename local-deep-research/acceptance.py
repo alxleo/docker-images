@@ -2,7 +2,6 @@
 
 import json
 import os
-import re
 import sys
 
 import httpx
@@ -33,7 +32,7 @@ class Browser:
             headers["Cookie"] = self.cookie()
         response = httpx.request(method, SITE + path, headers=headers, timeout=120, **options)
         for cookie in response.headers.get_list("set-cookie"):
-            name, value = re.match(r"([^=]+)=([^;]*)", cookie).groups()
+            name, value = cookie.split(";")[0].split("=", 1)
             expired = "max-age=0" in cookie.lower() or "1970" in cookie
             self.jar.pop(name, None) if expired else self.jar.update({name: value})
         return response
@@ -48,8 +47,7 @@ class Browser:
             if response.status_code not in (302, 303, 307):
                 return response
             path = response.headers["location"].removeprefix("https://research.example.com")
-        failures.append(f"{person} was redirected in a loop, last to {path}")
-        return response
+        raise RuntimeError(f"{person} was redirected in a loop, last to {path}")
 
     def whoami(self, person):
         response = self.send("GET", "/auth/check", person)

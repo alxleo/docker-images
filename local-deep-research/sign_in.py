@@ -119,7 +119,7 @@ class SignIn:
         form = {"username": user, "password": password, "remember": "true"}
         if not exists:
             form |= {"confirm_password": password, "acknowledge": "true"}
-        transport = httpx.ASGITransport(app=self.app, client=tuple(scope.get("client") or ("127.0.0.1", 0)))
+        transport = httpx.ASGITransport(app=self.app, client=scope.get("client") or ("127.0.0.1", 0))
         async with httpx.AsyncClient(transport=transport, base_url=site, headers=headers, timeout=None) as app:
             token = (await app.get("/auth/csrf-token")).json()["csrf_token"]
             response = await app.post(
