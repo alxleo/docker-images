@@ -454,6 +454,13 @@ async def call_direct(slot: Slot, body: dict[str, Any]) -> CallToolResult:
     return plain_results(answer["data"].get("web", []) if slot.provider == "firecrawl" else answer["results"])
 
 
+def has_result_url(hit: object) -> bool:
+    if not isinstance(hit, dict):
+        return False
+    url = hit.get("url")
+    return isinstance(url, str) and bool(url.strip())
+
+
 async def ask_metasearch(
     query: str, max_results: int, attempts: list[dict[str, object]], category: str | None = None
 ) -> dict[str, Any] | None:
@@ -472,8 +479,10 @@ async def ask_metasearch(
                 params["categories"] = category
             response = await http.get(url, params=params)
         response.raise_for_status()
-        if hits := response.json()["results"][:max_results]:
-            return answered("metasearch", "none", attempts, plain_results(hits))
+        hits = response.json()["results"][:max_results]
+        usable = [hit for hit in hits if has_result_url(hit)]
+        if usable:
+            return answered("metasearch", "none", attempts, plain_results(usable))
     attempts.append({"provider": "metasearch", "account": "none", "status": "failed"})
     return None
 

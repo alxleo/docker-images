@@ -576,3 +576,88 @@ def test_brave_failures_select_a_backup_only_when_the_account_is_the_cause(conne
     with pytest.raises(Exception) as caught:
         asyncio.run(server.call_provider(brave_slot(), {"q": "q"}))
     assert server.exception_failure(caught.value) == expected
+
+
+@pytest.mark.parametrize(
+    "hits",
+    [
+        pytest.param([], id="empty"),
+        pytest.param([{"title": "No link"}, {"url": None}, {"url": ""}], id="url-less"),
+        pytest.param([{"url": " \t\n"}], id="whitespace"),
+        pytest.param([{"url": 42}], id="number"),
+        pytest.param([{"url": True}], id="boolean"),
+        pytest.param([{"url": ["link"]}], id="array"),
+        pytest.param([{"url": {"href": "link"}}], id="object"),
+        pytest.param([None, "bad", 42], id="non-object-rows"),
+        pytest.param([{}, {}, {}, {"url": "https://example.invalid/beyond"}], id="outside-limit"),
+    ],
+)
+def test_no_usable_metasearch_hits_take_the_existing_fallback(monkeypatch, connect, hits):
+    monkeypatch.setenv("METASEARCH_URL", METASEARCH)
+    asked = []
+
+    def handler(request):
+        if request.url.host == "metasearch.example":
+            asked.append("metasearch")
+            return httpx2.Response(200, json={"results": hits})
+        if request.method == "POST" and json.loads(request.content)["method"] == "tools/call":
+            asked.append("provider")
+        return mcp_response(request)
+
+    connect(handler)
+    result = asyncio.run(server.SearchPool([]).search("moon sails", "moon sails", 3))
+    assert asked == ["metasearch", "provider"]
+    assert result["provider"] == "keenable"
+    assert result["attempts"] == [{"provider": "metasearch", "account": "none", "status": "failed"}]
+
+
+@pytest.mark.parametrize("invalid", [{}, {"url": "  "}, {"url": 42}, None, "bad", 42, True, []])
+@pytest.mark.parametrize("position", [0, 3], ids=["before", "after"])
+def test_mixed_metasearch_hits_do_not_refill_or_call_a_provider(monkeypatch, connect, invalid, position):
+    monkeypatch.setenv("METASEARCH_URL", METASEARCH)
+    asked = []
+    first = "https://example.invalid/first"
+    second = "https://example.invalid/second"
+    hits = [{"url": first}, {"url": second}, {"url": first}, {"url": "https://example.invalid/beyond"}]
+    hits.insert(position, invalid)
+
+    def handler(request):
+        asked.append(str(request.url).split("?")[0])
+        if request.url.host != "metasearch.example":
+            return mcp_response(request)
+        return httpx2.Response(200, json={"results": hits})
+
+    connect(handler)
+    result = asyncio.run(server.SearchPool([]).search("moon sails", "moon sails", 4))
+    assert asked == [METASEARCH]
+    assert result["provider"] == "metasearch"
+    assert result["attempts"] == []
+    assert [row["url"] for row in result["data"]["results"]] == [first, second, first]
+
+
+@pytest.mark.parametrize(
+    "hits, expected",
+    [
+        pytest.param([{"title": "No link"}, {"url": " "}, {"url": True}], [], id="no-links"),
+        pytest.param([None, "bad", 42], [], id="non-object-rows"),
+        pytest.param([None, {"url": "https://example.invalid/keep"}, 42], ["https://example.invalid/keep"], id="mixed"),
+    ],
+)
+def test_private_search_stops_after_private_sources(monkeypatch, connect, hits, expected):
+    monkeypatch.setenv("METASEARCH_URL", METASEARCH)
+    asked = []
+
+    def handler(request):
+        asked.append((request.url.host, request.url.path, request.url.params.get("categories")))
+        if request.url.path == "/config":
+            return httpx2.Response(200, json={"categories": ["private"]})
+        return httpx2.Response(200, json={"results": hits})
+
+    connect(handler)
+    if expected:
+        result = asyncio.run(server.search("moon sails", private=True))
+        assert [row["url"] for row in result["data"]["results"]] == expected
+    else:
+        with pytest.raises(server.ToolError, match="Do not repeat this query"):
+            asyncio.run(server.search("moon sails", private=True))
+    assert asked == [("metasearch.example", "/config", None), ("metasearch.example", "/search", "private")]
