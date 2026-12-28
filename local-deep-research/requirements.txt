@@ -1,0 +1,4 @@
+# Installed without their dependencies, which upstream's image already has. Upstream locks the same versions for its own tool server.
+mcp==1.30.0
+pyjwt==2.15.1
+sse-starlette==3.6.0
