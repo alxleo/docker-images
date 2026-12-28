@@ -28,4 +28,31 @@ flowchart LR
 
 It runs as user 1000 with a read-only root. `/data`, `/tmp` and `/home/ldruser` must be writable. Before changing the upstream version, read its [upgrade notes](https://github.com/LearningCircuit/local-deep-research/blob/main/docs/deployment/upgrading.md), because databases migrate one way.
 
-Retire this image when upstream supports an external sign-in ([#2631](https://github.com/LearningCircuit/local-deep-research/issues/2631), [#6732](https://github.com/LearningCircuit/local-deep-research/issues/6732)). Existing databases will still need their derived passwords.
+Retire the sign-in when upstream supports an external one ([#2631](https://github.com/LearningCircuit/local-deep-research/issues/2631), [#6732](https://github.com/LearningCircuit/local-deep-research/issues/6732)). Existing databases will still need their derived passwords.
+
+## Tools for AI assistants
+
+The same image can run a second, separate container that lets AI assistants ask questions over MCP: `python /opt/research-tools/research_tools.py`, in place of the entrypoint. It serves `/mcp` and `/ping` on port 8080.
+
+```mermaid
+flowchart LR
+  assistant["AI assistant"] --> gateway["MCP gateway<br/>signs callers in"]
+  gateway -->|"research"| tools["research_tools.py"]
+  tools -->|"one process per question"| engine["Local Deep Research engine"]
+  tools -.->|"not ready in 45 seconds:<br/>an id for research_result"| gateway
+```
+
+| Behaviour | Detail |
+| --- | --- |
+| Long questions | Assistants give up on a call after about a minute, and research takes longer. The call returns an id after 45 seconds, and `research_result` collects the answer |
+| Limits | Two questions run at once and four wait. Each stops after 30 minutes |
+| Accounts and reports | None. It needs no `LDR_SIGN_IN_SECRET` and no `/data`, and should get neither |
+| Answers | Kept in memory for a day, and lost when it restarts |
+| Journal quality check | Off, because it would download a few hundred MB for every question |
+
+It takes the app's own `LDR_…` settings for the model and search. `RESEARCH_MAX_RUNNING` and `RESEARCH_WAIT_SECONDS` change the limits. Each running question uses about 350 MB of memory.
+
+> [!WARNING]
+> It does not check who is calling. Only a gateway that signs its callers in may reach the port, because every question costs model use.
+
+Retire this part when upstream's own tool server supports HTTP and long-running questions.
