@@ -83,12 +83,12 @@ async def research(question: str) -> str:
     question = question.strip()
     if not 3 <= len(question) <= 10_000:
         raise ToolError("Ask a question of 3 to 10,000 characters.")
-    for old in [i for i, job in jobs.items() if job.task.done() and time.monotonic() - job.started > KEEP]:
-        del jobs[old]
     if sum(not job.task.done() for job in jobs.values()) >= RUNNING + WAITING:
         raise ToolError("Too many questions are being researched. Try again in a few minutes.")
     research_id = secrets.token_urlsafe(12)
-    jobs[research_id] = Job(asyncio.create_task(run(question)))
+    task = asyncio.create_task(run(question))
+    task.add_done_callback(lambda _: asyncio.get_running_loop().call_later(KEEP, jobs.pop, research_id, None))
+    jobs[research_id] = Job(task)
     return await collect(research_id)
 
 
