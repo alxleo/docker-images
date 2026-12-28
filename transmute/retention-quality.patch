@@ -104,6 +104,25 @@ index 3440bd2..3dfb408 100644
      updated = job_db.get_job(job_id, user_id=current_user["uuid"])
      return _serialize_job(updated)
  
+diff --git a/backend/api/routes/settings.py b/backend/api/routes/settings.py
+index a4da632..0ffe9af 100644
+--- a/backend/api/routes/settings.py
++++ b/backend/api/routes/settings.py
+@@ -67,11 +67,12 @@ def update_app_settings(
+     payload = updates.model_dump(exclude_none=True)
+
+     # Reject non-admin users from changing cleanup settings
+-    if current_user["role"] != "admin" and _ADMIN_ONLY_FIELDS & payload.keys():
++    is_admin = current_user["role"] == "admin"
++    if not is_admin and _ADMIN_ONLY_FIELDS & payload.keys():
+         raise HTTPException(status_code=403, detail="Cleanup settings can only be changed by an admin")
+
+     try:
+-        return db.update_settings(current_user["uuid"], payload)
++        return db.update_settings(current_user["uuid"], payload, is_admin=is_admin)
+     except ValueError as e:
+         raise HTTPException(status_code=400, detail=str(e))
+
 diff --git a/backend/background/cleanup.py b/backend/background/cleanup.py
 index 0f1baea..838c1d8 100644
 --- a/backend/background/cleanup.py
@@ -251,7 +270,7 @@ index 04dfd18..7b3a4a9 100644
      def _file_filter(user_id: str | None, search: str) -> tuple[str, list]:
          clauses = []
 diff --git a/backend/db/settings_db.py b/backend/db/settings_db.py
-index 5a40596..f551f36 100644
+index 5a40596..1700cbc 100644
 --- a/backend/db/settings_db.py
 +++ b/backend/db/settings_db.py
 @@ -129,7 +129,7 @@ _DEFAULT_SETTINGS = {
@@ -281,6 +300,111 @@ index 5a40596..f551f36 100644
              "datetime_display_format": f"TEXT NOT NULL DEFAULT '{DEFAULT_DATETIME_DISPLAY_FORMAT}'",
          })  # nosec B608
  
+@@ -238,28 +238,31 @@ class SettingsDB:
+                 )
+             """)  # nosec B608
+
+-    def _ensure_user_row(self, user_id: str) -> None:
+-        """Insert the default settings row for a user if it does not already exist."""
++    def _ensure_user_row(self, user_id: str, *, is_admin: bool) -> None:
++        """Initialize missing preferences without changing the active cleanup policy."""
+         cursor = self.conn.cursor()
+         cursor.execute(
+             f"SELECT id FROM {self.TABLE_NAME} WHERE user_id = ?",  # nosec B608
+             (user_id,)
+         )
+-        if cursor.fetchone() is None:
+-            with self.conn:
+-                self.conn.execute(
+-                    f"INSERT INTO {self.TABLE_NAME} (user_id, theme, auto_download, keep_originals, cleanup_enabled, cleanup_ttl_minutes, datetime_display_format) "  # nosec B608
+-                    f"VALUES (?, ?, ?, ?, ?, ?, ?)",
+-                    (
+-                        user_id,
+-                        _DEFAULT_SETTINGS["theme"],
+-                        int(_DEFAULT_SETTINGS["auto_download"]),
+-                        int(_DEFAULT_SETTINGS["keep_originals"]),
+-                        int(_DEFAULT_SETTINGS["cleanup_enabled"]),
+-                        int(_DEFAULT_SETTINGS["cleanup_ttl_minutes"]),
+-                        _DEFAULT_SETTINGS["datetime_display_format"],
+-                    )
+-                )
++        if cursor.fetchone() is not None:
++            return
++
++        # A first save can make this admin's row the global cleanup policy.
++        cleanup = self.get_admin_cleanup_settings() if is_admin else _DEFAULT_SETTINGS
++        self.conn.execute(
++            f"INSERT INTO {self.TABLE_NAME} (user_id, theme, auto_download, keep_originals, cleanup_enabled, cleanup_ttl_minutes, datetime_display_format) "  # nosec B608
++            f"VALUES (?, ?, ?, ?, ?, ?, ?)",
++            (
++                user_id,
++                _DEFAULT_SETTINGS["theme"],
++                int(_DEFAULT_SETTINGS["auto_download"]),
++                int(_DEFAULT_SETTINGS["keep_originals"]),
++                int(cleanup["cleanup_enabled"]),
++                int(cleanup["cleanup_ttl_minutes"]),
++                _DEFAULT_SETTINGS["datetime_display_format"],
++            )
++        )
+
+     @staticmethod
+     def _row_to_dict(row: dict) -> dict:
+@@ -287,8 +290,7 @@ class SettingsDB:
+         }
+
+     def get_settings(self, user_id: str) -> dict:
+-        """Return the settings for a given user, creating defaults if needed."""
+-        self._ensure_user_row(user_id)
++        """Return saved settings or a fresh copy of the defaults without creating a row."""
+         cursor = self.conn.cursor()
+         cursor.row_factory = sqlite3.Row
+         cursor.execute(
+@@ -300,9 +302,8 @@ class SettingsDB:
+             return dict(_DEFAULT_SETTINGS)
+         return self._row_to_dict(row)
+
+-    def update_settings(self, user_id: str, updates: dict) -> dict:
++    def update_settings(self, user_id: str, updates: dict, *, is_admin: bool = False) -> dict:
+         """Apply a partial or full update to a user's settings."""
+-        self._ensure_user_row(user_id)
+         # Prevent SQL injection by allowing only known columns
+         filtered = {k: v for k, v in updates.items() if k in _DEFAULT_SETTINGS}
+
+@@ -341,6 +342,10 @@ class SettingsDB:
+         values = list(filtered.values()) + [user_id]
+
+         with self.conn:
++            # Reserve the writer before choosing which cleanup policy to inherit.
++            if not self.conn.in_transaction:
++                self.conn.execute("BEGIN IMMEDIATE")
++            self._ensure_user_row(user_id, is_admin=is_admin)
+             self.conn.execute(
+                 f"UPDATE {self.TABLE_NAME} SET {set_clause} WHERE user_id = ?",  # nosec B608
+                 values
+@@ -355,11 +360,10 @@ class SettingsDB:
+         users table has not been created yet (fresh install).
+         Used by the background cleanup task.
+         """
++        user_table = validate_sql_identifier(self.settings.user_table_name)
+         try:
+             cursor = self.conn.cursor()
+             cursor.row_factory = sqlite3.Row
+-            # Find the first admin's settings by joining against the users table
+-            user_table = validate_sql_identifier(self.settings.user_table_name)
+             cursor.execute(
+                 f"SELECT s.cleanup_enabled, s.cleanup_ttl_minutes "
+                 f"FROM {self.TABLE_NAME} s "
+@@ -368,7 +372,9 @@ class SettingsDB:
+                 f"ORDER BY u.rowid LIMIT 1",  # nosec B608
+             )
+             row = cursor.fetchone()
+-        except sqlite3.OperationalError:
++        except sqlite3.OperationalError as exc:
++            if str(exc) != f"no such table: {user_table}":
++                raise
+             row = None
+         if row is None:
+             return {
 diff --git a/backend/services/conversion_service.py b/backend/services/conversion_service.py
 index 39de6a0..dd2677a 100644
 --- a/backend/services/conversion_service.py
@@ -333,3 +457,70 @@ index 4d0885c..18e4513 100644
            : undefined
          return { ...pf, selectedFormat: format, selectedQuality, status: 'pending', errorMessage: undefined, fallbackFormat: undefined }
        })
+diff --git a/frontend/src/pages/Settings.tsx b/frontend/src/pages/Settings.tsx
+index dbb48bc..25056f5 100644
+--- a/frontend/src/pages/Settings.tsx
++++ b/frontend/src/pages/Settings.tsx
+@@ -165,7 +165,8 @@ function Settings() {
+   const [cleanupEnabled, setCleanupEnabled] = useState(true)
+   const [cleanupTtl, setCleanupTtl] = useState(60)
+   const [languageOpen, setLanguageOpen] = useState(false)
+-  const [loaded, setLoaded] = useState(false)
++  const [loadedCleanup, setLoadedCleanup] = useState<Pick<AppSettings, 'cleanup_enabled' | 'cleanup_ttl_minutes'> | null>(null)
++  const [loadFailed, setLoadFailed] = useState(false)
+   const [saving, setSaving] = useState(false)
+   const [saved, setSaved] = useState(false)
+   const [error, setError] = useState<string | null>(null)
+@@ -287,9 +288,9 @@ function Settings() {
+         setDateTimeFormat(data.datetime_display_format || DEFAULT_DATETIME_DISPLAY_FORMAT)
+         setCleanupEnabled(data.cleanup_enabled)
+         setCleanupTtl(data.cleanup_ttl_minutes)
+-        setLoaded(true)
++        setLoadedCleanup({ cleanup_enabled: data.cleanup_enabled, cleanup_ttl_minutes: data.cleanup_ttl_minutes })
+       })
+-      .catch(() => setLoaded(true)) // fall back to defaults silently
++      .catch(() => { if (!cancelled) setLoadFailed(true) })
+     loadConversionMap()
+     loadDefaultQualities()
+     loadCompressionMap()
+@@ -308,6 +309,7 @@ function Settings() {
+   }, [])
+
+   const handleSave = async () => {
++    if (!loadedCleanup) return
+     if (!isValidDateTimeDisplayFormat(dateTimeFormat)) {
+       setError(t('settings.dateTimeDisplayFormatInvalid'))
+       return
+@@ -323,8 +325,8 @@ function Settings() {
+         datetime_display_format: dateTimeFormat.trim(),
+       }
+       if (isAdmin) {
+-        payload.cleanup_enabled = cleanupEnabled
+-        payload.cleanup_ttl_minutes = cleanupTtl
++        if (cleanupEnabled !== loadedCleanup.cleanup_enabled) payload.cleanup_enabled = cleanupEnabled
++        if (cleanupTtl !== loadedCleanup.cleanup_ttl_minutes) payload.cleanup_ttl_minutes = cleanupTtl
+       }
+       const response = await fetch('/api/settings', {
+         method: 'PATCH',
+@@ -332,6 +334,7 @@ function Settings() {
+         body: JSON.stringify(payload),
+       })
+       if (!response.ok) throw new Error(t('settings.saveFailed'))
++      setLoadedCleanup({ cleanup_enabled: cleanupEnabled, cleanup_ttl_minutes: cleanupTtl })
+       setKeepOriginals(saveOriginals)
+       setDateTimeDisplayFormat(dateTimeFormat)
+       setSaved(true)
+@@ -568,11 +571,11 @@ function Settings() {
+     })
+   }
+
+-  if (!loaded) {
++  if (!loadedCleanup) {
+     return (
+       <div className="min-h-full bg-linear-to-br/srgb from-surface-dark to-surface-light p-8 flex items-start justify-start">
+         <div className="max-w-4xl mx-auto w-full pt-8">
+-          <p className="text-text-muted text-sm">{t('settings.loadingSettings')}</p>
++          <p className="text-text-muted text-sm">{loadFailed ? t('settings.loadFailed') : t('settings.loadingSettings')}</p>
+         </div>
+       </div>
+     )
