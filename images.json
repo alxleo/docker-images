@@ -10,6 +10,7 @@
     "finrobot-mcp",
     "mcp-openbb",
     "litellm",
+    "local-deep-research",
     "arc-runner",
     "transmute",
     "manyfold",

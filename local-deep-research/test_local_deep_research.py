@@ -1,0 +1,37 @@
+"""Two people use the built image through a proxy's sign-in, before and after a restart."""
+
+import subprocess
+from pathlib import Path
+
+
+def test_accounts_follow_the_proxy_sign_in(image_ref, docker):
+    script = Path(__file__).with_name("acceptance.py").resolve()
+    app = docker.start(
+        *docker.HARDENED,
+        "--read-only",
+        "--tmpfs", "/tmp:mode=1777",
+        "--tmpfs", "/home/ldruser:uid=1000,gid=1000",
+        "--mount", f"type=bind,src={script},dst=/acceptance.py,readonly",
+        "-e", "LDR_SIGN_IN_SECRET=acceptance-only-not-a-deployment-secret",
+        "-e", "TRUST_PROXY_HEADERS=true",
+        image_ref,
+    )
+    wait = (
+        "import time, urllib.request\n"
+        "for _ in range(90):\n"
+        "    try: urllib.request.urlopen('http://127.0.0.1:5000/api/v1/health', timeout=2); break\n"
+        "    except OSError: time.sleep(1)\n"
+        "else: raise SystemExit('the app did not become healthy')"
+    )
+    app.exec("python", "-c", wait)
+    assert "every check passed" in app.exec("python", "/acceptance.py", "first")
+    docker.host("docker", "restart", app.id)
+    app.exec("python", "-c", wait)
+    assert "every check passed" in app.exec("python", "/acceptance.py", "again")
+
+
+def test_it_will_not_start_without_a_real_secret(image_ref):
+    for secret in ([], ["-e", "LDR_SIGN_IN_SECRET=short"]):
+        result = subprocess.run(["docker", "run", "--rm", *secret, image_ref], capture_output=True, text=True, check=False)
+        assert result.returncode != 0
+        assert "LDR_SIGN_IN_SECRET must be at least 32 characters" in result.stderr
