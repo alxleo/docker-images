@@ -41,15 +41,20 @@ server = FastMCP("deep-research", host="0.0.0.0", port=8080, stateless_http=True
 
 async def run(question):
     """Answer in a process of its own: upstream researches on a main thread only, and a stuck run can be stopped."""
+    text = question.encode(errors="replace")
     async with slots:
         child = await asyncio.create_subprocess_exec(
             sys.executable, __file__, "answer", stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE
         )
         try:
-            answer, _ = await asyncio.wait_for(child.communicate(question.encode()), LIMIT)
+            answer, _ = await asyncio.wait_for(child.communicate(text), LIMIT)
         except TimeoutError:
-            child.kill()
             raise ToolError(f"The research was stopped after {LIMIT // 60} minutes. Ask a narrower question.") from None
+        finally:
+            # Whatever went wrong, no research runs on without a slot.
+            if child.returncode is None:
+                child.kill()
+                await child.wait()
     # The reason can quote a provider's reply, so it stays in the log.
     if child.returncode or not answer.strip():
         raise ToolError(FAILED)
