@@ -101,6 +101,13 @@ twice = Browser({"session": ada.jar["session"]})
 both = twice.send("GET", "/auth/check", "grace", headers={"Cookie": f"session={grace.jar['session']}; session={ada.jar['session']}"})
 check("a second session cookie is ignored", "ada" in both.text, False)
 
+# The app reads cookies in two ways, and each accepts spellings that the other does not.
+hers = ada.jar["session"]
+for spelling in (f"session ={hers}", f'session="\\{ord(hers[0]):03o}{hers[1:]}"', f"x=1 session={hers}", f"ldr_signed_out=1 session={hers}"):
+    odd = httpx.get(SITE + "/auth/check", headers={"X-Authentik-Username": "grace", "Cookie": spelling})
+    check(f"ada's session as grace, spelled {spelling[:14]!r}", (odd.status_code, "ada" in odd.text), (401, False))
+    check(f"ada's live updates as grace, spelled {spelling[:14]!r}", socket_answer("grace", spelling), "44")
+
 check("ada's live updates", socket_answer("ada", ada.cookie()), "40")
 check("ada's live updates as grace", socket_answer("grace", ada.cookie()), "44")
 check("live updates without a name", socket_answer(None, ada.cookie()), "closed")
@@ -108,10 +115,11 @@ check("live updates without a name", socket_answer(None, ada.cookie()), "closed"
 for path in ("/", "/auth/login", "/auth/check", "/settings/api", "/static/css/themes.css"):
     check(f"{path} without a name", Browser(dict(ada.jar)).send("GET", path, None).status_code, 403)
 check("health needs no name", Browser().send("GET", "/api/v1/health", None).status_code, 200)
-for path in ("/auth/register", "/auth/register/", "/auth/change-password"):
+for path in ("/auth/register", "/auth/register/", "/auth/register%0A", "/auth/change-password", "/auth/change-password%0A"):
     for method in ("GET", "POST"):
         check(f"{method} {path}", ada.send(method, path, "ada").status_code, 403)
-check("a password sign-in", ada.send("POST", "/auth/login", "ada", data={"username": "grace"}).status_code, 403)
+for path in ("/auth/login", "/auth/login%0A"):
+    check(f"a password sent to {path}", ada.send("POST", path, "ada", data={"username": "grace"}).status_code, 403)
 for name in ("al", "ada grace", "ada@example.com", "ale\u00eb", "../ada"):
     refused = Browser().send("GET", "/", None, headers={"X-Authentik-Username": name.encode("latin-1")})
     check(f"the name {name!r}", refused.status_code, 403)
@@ -120,10 +128,11 @@ check("two names", double.status_code, 403)
 
 for target, landed in {
     "/history": "/history", "/history?q=secret": "/history", "//evil.example": "/", "https://evil.example/": "/",
-    "/\\evil.example": "/", "/auth/logout": "/", "javascript:alert(1)": "/",
+    "/\\evil.example": "/", "/auth/logout": "/", "javascript:alert(1)": "/", "http://[": "/", "/caf\u00e9": "/caf%C3%A9",
 }.items():
     response = Browser(dict(ada.jar)).send("GET", "/auth/login", "ada", params={"next": target})
     check(f"sign-in returns to {target}", response.headers.get("location"), landed)
+    check(f"sign-in to {target} keeps a working session", "session=" in str(response.headers.get_list("set-cookie")), False)
 
 token = grace.send("GET", "/auth/csrf-token", "grace").json()["csrf_token"]
 grace.send("POST", "/auth/logout", "grace", headers={"X-CSRFToken": token, "Origin": "https://research.example.com", "Referer": "https://research.example.com/"})
