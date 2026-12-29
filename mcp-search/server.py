@@ -423,12 +423,15 @@ def plain_results(hits: list[dict[str, Any]]) -> CallToolResult:
     def first(hit: dict[str, Any], *names: str) -> Any:
         return next((hit[name] for name in names if hit.get(name)), None)
 
+    def passages(hit: dict[str, Any]) -> str:
+        parts = first(hit, "highlights", "excerpts")
+        return " ".join(part for part in parts if isinstance(part, str)) if isinstance(parts, list) else ""
+
     results = [
         {
             "title": hit.get("title") or hit["url"],
             "url": hit["url"],
-            "content": first(hit, "content", "description", "snippet")
-            or " ".join(first(hit, "highlights", "excerpts") or []),
+            "content": first(hit, "content", "description", "snippet") or passages(hit),
             "published": first(hit, "published_date", "publishedDate", "publish_date", "date"),
         }
         for hit in hits

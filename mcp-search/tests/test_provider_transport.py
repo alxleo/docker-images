@@ -635,6 +635,19 @@ def test_mixed_metasearch_hits_do_not_refill_or_call_a_provider(monkeypatch, con
     assert [row["url"] for row in result["data"]["results"]] == [first, second, first]
 
 
+@pytest.mark.parametrize("highlights, content", [(5, ""), ([1], ""), (["Moon", 1, "sails"], "Moon sails")])
+def test_malformed_highlights_keep_the_other_hits(monkeypatch, connect, highlights, content):
+    monkeypatch.setenv("METASEARCH_URL", METASEARCH)
+    hits = [
+        {"url": "https://example.invalid/odd", "highlights": highlights},
+        {"url": "https://example.invalid/good", "content": "Good"},
+    ]
+    connect(lambda request: httpx2.Response(200, json={"results": hits}))
+    result = asyncio.run(server.SearchPool([]).search("moon sails", "moon sails", 3))
+    assert result["provider"] == "metasearch"
+    assert [row["content"] for row in result["data"]["results"]] == [content, "Good"]
+
+
 @pytest.mark.parametrize(
     "hits, expected",
     [
