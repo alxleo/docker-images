@@ -476,10 +476,10 @@ backend = "npm:jscpd"
 specifiers = ["5.4.4"]
 
 [[tools."npm:json-schema-to-typescript"]]
-version = "16.0.0"
-aube = { path = ".mise/locks/npm-json-schema-to-typescript/16.0.0", digest = "sha256:19eb3de01774fbb2db203e06efffeb1b2f3dfb193534cbc1ff4d62323d26c2be" }
+version = "17.0.2"
+aube = { path = ".mise/locks/npm-json-schema-to-typescript/17.0.2", digest = "sha256:1b3105e0193caf7c4b0db5c99022bd0311353ef9e4a60b2a372624c7e052b033" }
 backend = "npm:json-schema-to-typescript"
-specifiers = ["16.0.0"]
+specifiers = ["17.0.2"]
 
 [[tools.opentofu]]
 version = "1.13.10"

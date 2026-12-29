@@ -2,6 +2,6 @@
   "name": "mise-npm-install",
   "private": true,
   "dependencies": {
-    "json-schema-to-typescript": "16.0.0"
+    "json-schema-to-typescript": "17.0.2"
   }
 }
