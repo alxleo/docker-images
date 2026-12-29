@@ -423,12 +423,15 @@ def plain_results(hits: list[dict[str, Any]]) -> CallToolResult:
     def first(hit: dict[str, Any], *names: str) -> Any:
         return next((hit[name] for name in names if hit.get(name)), None)
 
+    def passages(hit: dict[str, Any]) -> str:
+        parts = first(hit, "highlights", "excerpts")
+        return " ".join(part for part in parts if isinstance(part, str)) if isinstance(parts, list) else ""
+
     results = [
         {
             "title": hit.get("title") or hit["url"],
             "url": hit["url"],
-            "content": first(hit, "content", "description", "snippet")
-            or " ".join(first(hit, "highlights", "excerpts") or []),
+            "content": first(hit, "content", "description", "snippet") or passages(hit),
             "published": first(hit, "published_date", "publishedDate", "publish_date", "date"),
         }
         for hit in hits
@@ -454,6 +457,13 @@ async def call_direct(slot: Slot, body: dict[str, Any]) -> CallToolResult:
     return plain_results(answer["data"].get("web", []) if slot.provider == "firecrawl" else answer["results"])
 
 
+def has_result_url(hit: object) -> bool:
+    if not isinstance(hit, dict):
+        return False
+    url = hit.get("url")
+    return isinstance(url, str) and bool(url.strip())
+
+
 async def ask_metasearch(
     query: str, max_results: int, attempts: list[dict[str, object]], category: str | None = None
 ) -> dict[str, Any] | None:
@@ -472,8 +482,10 @@ async def ask_metasearch(
                 params["categories"] = category
             response = await http.get(url, params=params)
         response.raise_for_status()
-        if hits := response.json()["results"][:max_results]:
-            return answered("metasearch", "none", attempts, plain_results(hits))
+        hits = response.json()["results"][:max_results]
+        usable = [hit for hit in hits if has_result_url(hit)]
+        if usable:
+            return answered("metasearch", "none", attempts, plain_results(usable))
     attempts.append({"provider": "metasearch", "account": "none", "status": "failed"})
     return None
 
