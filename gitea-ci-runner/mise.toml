@@ -47,7 +47,7 @@ lychee = "0.24.2"
 "npm:@axe-core/cli" = "4.14.1"
 "npm:jscpd" = "5.4.4"
 
-opentofu = "1.13.10"
+opentofu = "1.13.14"
 helm = "4.3.3"
 # Keep the default client first. Projects that check the server's exact patch select the second client.
 kubectl = ["1.38.0", "1.37.4"]
