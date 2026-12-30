@@ -1,11 +1,20 @@
 --- a/litellm/cost/entry.py
 +++ b/litellm/cost/entry.py
-@@ -349,7 +349,7 @@
-         or custom_cost_per_second is not None
-         or requested_model_info_override is not None
+@@ -227,7 +227,7 @@
+         subscription_api_rate_model(model, custom_llm_provider) if custom_pricing is not True else None
      )
--    if not caller_passed_prices:
-+    if not caller_passed_prices and base_model is None:
+     explicit_pricing: Final = custom_pricing is True or priced_base_model is not None
+-    caller_set_prices: Final = provider_cost_is_overridden
++    caller_set_prices: Final = provider_cost_is_overridden or base_model is not None
+     custom_priced_request_model: Final = model if custom_pricing is True else None
+     base_model_provider: Final = (
+         base_model_pricing_provider(
+@@ -412,7 +412,7 @@
+             claude_subscription_usage(details or {"custom_llm_provider": custom_llm_provider}, completion_response)
+         ):
+             return 0.0
+-    if not provider_cost_is_overridden:
++    if not provider_cost_is_overridden and base_model is None:
          stated_cost: Final = _header_stated_cost(
              completion_response=completion_response,
              model=model,

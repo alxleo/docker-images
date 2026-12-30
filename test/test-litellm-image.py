@@ -125,4 +125,12 @@ for receipt, call_type, base_model in (
             response_object=receipt, model=base_model, custom_llm_provider="openai",
             call_type=call_type, optional_params=params,
         ) == float(cost)
+    # A streamed reply states its cost in the usage block and has no such header.
+    del receipt._hidden_params["additional_headers"]
+    for cost in (0.0, 123.0):
+        receipt.usage.cost = cost
+        assert response_cost_calculator(
+            response_object=receipt, model=base_model, base_model=base_model,
+            custom_llm_provider="openai", call_type=call_type, optional_params=params,
+        ) == expected
 print("Configured token pricing survives zero or inflated upstream receipts for chat, Responses and images")
