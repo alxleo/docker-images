@@ -22,19 +22,19 @@
       "name": "get_abstract"
     },
     {
-      "input_schema_sha256": "sha256:1d1284a1fc8efa54695ced2584f69fbbd851b1db456bbc93605aa4e4fd4b1eb6",
+      "input_schema_sha256": "sha256:db0d23315f3038291924e12f653cfe58d26bc1e45a958f9c767a9e8b48ff959c",
       "name": "get_paper_latex"
     },
     {
-      "input_schema_sha256": "sha256:991407e2c8218fe42045a4fd513659d579bd257f24745827fb1c4af415184f72",
+      "input_schema_sha256": "sha256:b1efa0d9b39bb765ffd9ccce201eb7f1c2aad079365e3590e007a520b7b3d483",
       "name": "get_paper_latex_section"
     },
     {
-      "input_schema_sha256": "sha256:e864597fd2def47991b20bcf37cce3fca08c96ce6f156228bae17557844a4d05",
+      "input_schema_sha256": "sha256:9b16266453caf1785b547788f81a3f6fdbabc3b0b14dc23d3b10ee999f77125c",
       "name": "get_paper_outline"
     },
     {
-      "input_schema_sha256": "sha256:e864597fd2def47991b20bcf37cce3fca08c96ce6f156228bae17557844a4d05",
+      "input_schema_sha256": "sha256:9b16266453caf1785b547788f81a3f6fdbabc3b0b14dc23d3b10ee999f77125c",
       "name": "list_paper_latex_sections"
     },
     {
@@ -50,15 +50,15 @@
       "name": "read_paper"
     },
     {
-      "input_schema_sha256": "sha256:c2d9a1324e010b68d29c4ad7647adbce9c2f4cdc00ba7880a1d5f45abe39af43",
+      "input_schema_sha256": "sha256:03864a054819742c2d04f78c881576ae44de9c1a6a77fa0e713474cb60511fcd",
       "name": "read_paper_section"
     },
     {
-      "input_schema_sha256": "sha256:94e4fd0549f8275eec18402827736954616d3a11dfbfdfc5395ee3a423cd02d2",
+      "input_schema_sha256": "sha256:c2c89b8dda0c9874dd0d0a3bf2065f02d63a7e6afc53b8904c154ffd3699f20e",
       "name": "reindex"
     },
     {
-      "input_schema_sha256": "sha256:907f90c2d3118b7b16ff13ce54ae3c3b1428b44899967e0c676835315c95c731",
+      "input_schema_sha256": "sha256:2fcb2d476a85eb019925c454d1772c7bff3cb2b05ce641a7b3a41d4ce09289c5",
       "name": "search_paper_text"
     },
     {
@@ -66,7 +66,7 @@
       "name": "search_papers"
     },
     {
-      "input_schema_sha256": "sha256:19541fb23f5c510b345576397ce9cb3dc71f3bd28030bd774fc356c340ab47c1",
+      "input_schema_sha256": "sha256:5770fcaab7eaaadbb5640b8953c7a4c92410994f1abbb3628750c71deaba6f2d",
       "name": "semantic_search"
     },
     {
