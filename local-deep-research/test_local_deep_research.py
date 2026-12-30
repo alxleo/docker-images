@@ -36,6 +36,7 @@ def test_assistants_can_ask_and_collect_an_answer(image_ref, docker):
         "RESEARCH_WAIT_SECONDS": "2",
         "LDR_LLM_PROVIDER": "openai_endpoint",
         "LDR_LLM_MODEL": "stand-in",
+        "LDR_LLM_OPENAI_ENDPOINT_STREAM_USAGE": "true",
         "LDR_LLM_OPENAI_ENDPOINT_URL": "http://127.0.0.1:18781/v1",
         "LDR_LLM_OPENAI_ENDPOINT_API_KEY": "acceptance-only",
         "LDR_SEARCH_TOOL": "searxng",
@@ -70,3 +71,9 @@ def test_it_will_not_start_without_a_real_secret(image_ref):
         result = subprocess.run(["docker", "run", "--rm", *secret, image_ref], capture_output=True, text=True, check=False)
         assert result.returncode != 0
         assert "LDR_SIGN_IN_SECRET must be at least 32 characters" in result.stderr
+
+
+def test_usage_receipts(image_ref, docker):
+    script = Path(__file__).with_name("usage_acceptance.py")
+    docker.run(*docker.HARDENED, "--network", "none", "--workdir", "/opt/research-tools",
+               "--entrypoint", "python", image_ref, "-", input_text=script.read_text())

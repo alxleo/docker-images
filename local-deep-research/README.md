@@ -48,7 +48,17 @@ flowchart LR
 | Limits | Two questions run at once and four wait. Each stops after 30 minutes |
 | Accounts and reports | None. It needs no `LDR_SIGN_IN_SECRET` and no `/data`, and should get neither |
 | Answers | Kept in memory for a day, and lost when it restarts |
+| Usage | Each finished answer ends with `Usage receipt` and one JSON line. The same `run_id` identifies the answer and its receipt on every read. |
 | Journal quality check | Off, because it would download a few hundred MB for every question |
+
+| Receipt field | Meaning |
+| --- | --- |
+| `elapsed_ms` | Time from submission through the end of the job, including the queue |
+| `totals` and `models` | Observed Chat Completions HTTP attempts across research steps and SDK retries, grouped by requested model |
+| `input`, `output`, `cache_read`, `cache_write` | Sums of reported tokens. Cache counts are part of input. Each `*_calls` gives the number of attempts reporting that field. Missing counts are null. |
+| `total` | Input plus output for the `total_calls` attempts reporting both. A partial input can contribute to `input` alone. |
+| `endpoint_coverage` | Complete when every observed attempt finishes successfully and reports both counts. Partial when only some usage is known, unknown when none is available. |
+| `provider_coverage` | Unknown. A gateway can retry or estimate usage internally. Other client paths are outside this receipt. |
 
 It takes the app's own `LDR_…` settings for the model and search. `RESEARCH_MAX_RUNNING` and `RESEARCH_WAIT_SECONDS` change the limits. Each running question uses about 350 MB of memory.
 
