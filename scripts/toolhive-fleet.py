@@ -217,13 +217,6 @@ def validate_fleet(fleet: dict[str, Any]) -> list[str]:
         args = server.get("args", [])
         if not isinstance(args, list) or not all(isinstance(arg, str) and arg for arg in args):
             errors.append(f"{where}: args must contain non-empty strings")
-        build_with = server.get("build_with", [])
-        if (
-            not isinstance(build_with, list)
-            or not all(isinstance(item, str) and item for item in build_with)
-            or (build_with and source_type != "uvx")
-        ):
-            errors.append(f"{where}: build_with is supported only for uvx sources")
         for volume in server.get("volumes", []):
             if (
                 not isinstance(volume, dict)
@@ -348,8 +341,6 @@ def workload_argv(
                 fleet["runtimes"][source_type],
             ]
         )
-        for constraint in server.get("build_with", []):
-            argv.extend(["--build-with", constraint])
     elif source_type == "oci":
         argv.extend(
             [
