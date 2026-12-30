@@ -33,7 +33,40 @@ def report(text):
     return json.loads(raw)
 
 
+def check_stream(body, expected_total, coverage, unfinished):
+    for size in (1, 7, len(body)):
+        pipe = io.StringIO()
+        watcher = Observer(pipe)
+        request = httpx2.Request("POST", "https://example.org/chat/completions", json={"model": "stream"})
+        watcher.request(request)
+        response = httpx2.Response(
+            200, request=request, headers={"content-type": "text/event-stream"}, stream=httpx2.ByteStream(body)
+        )
+        watcher.response(response)
+        chunks = response.iter_bytes(chunk_size=size)
+        # The SDK can stop after [DONE] without requesting another chunk.
+        assert b"".join(next(chunks) for _ in range(0, len(body), size)) == body
+        watcher.emit(answer=answer)
+        content, footer = receipt(pipe.getvalue().encode(), "run", 1, True)
+        result = report(content + footer)
+        assert result["endpoint_coverage"] == coverage
+        assert result["totals"]["failed_or_unfinished"] == unfinished
+        assert result["totals"]["total"] == expected_total
+
+
 async def main():
+    frame = b'data: {"usage":{"prompt_tokens":13,"completion_tokens":4}}\n\n'
+    done = b"data: [DONE]\n\n"
+    for newline in (b"\n", b"\r", b"\r\n"):
+        multiline = frame.replace(b",", b",\ndata: ")
+        for event in (frame, multiline):
+            body = (b": \xe2\x98\x83\n" + event + done).replace(b"\n", newline)
+            check_stream(body, 17, "complete", 0)
+    check_stream(frame + done[:-1], 17, "partial", 1)
+    check_stream(frame[:-1], None, "unknown", 1)
+    check_stream(b'data: {"usage":null}\n\n' + done, None, "unknown", 0)
+    check_stream(b'data: {"usage":{"prompt_tokens":0,"completion_tokens":0}}\n\n' + done, 0, "complete", 0)
+
     with httpx2.Client(
         transport=httpx2.MockTransport(endpoint),
         event_hooks={"request": [observer.request], "response": [observer.response]},
@@ -47,17 +80,17 @@ async def main():
     for model in ("second", "first"):
         request = httpx2.Request("POST", "https://example.org/chat/completions", json={"model": model})
         await observer.async_request(request)
-        body = b'data: {"usage":{"prompt_tokens":3}}\r\n'
+        body = b'data: {"usage":{"prompt_tokens":3}}\r\n\r\n'
         if model == "first":
             frame = b'data: {"usage":{"prompt_tokens":9,"completion_tokens":2,"prompt_tokens_details":{"cached_tokens":4}}}\n\n'
-            body = frame * 2 + b"data: [DONE]\n"
+            body = frame * 2 + b"data: [DONE]\n\n"
         response = httpx2.Response(
             200, request=request, headers={"content-type": "text/event-stream"}, stream=httpx2.ByteStream(body)
         )
         await observer.async_response(response)
         streams.append(response.aiter_bytes(chunk_size=8))
     assert await anext(streams[1]) == b'data: {"'
-    assert b"".join([chunk async for chunk in streams[0]]) == b'data: {"usage":{"prompt_tokens":3}}\r\n'
+    assert b"".join([chunk async for chunk in streams[0]]) == b'data: {"usage":{"prompt_tokens":3}}\r\n\r\n'
     assert b"".join([chunk async for chunk in streams[1]]) == body[8:]
     observer.emit(answer=answer)
     data = out.getvalue().encode()

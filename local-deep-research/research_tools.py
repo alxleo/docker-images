@@ -116,6 +116,8 @@ def answer():
     # Libraries may print, so only the answer gets the real stdout.
     out = os.fdopen(os.dup(1), "w")
     os.dup2(2, 1)
+    # Some compatible endpoints reject stream_options. Keep an explicit opt-out.
+    os.environ.setdefault("LDR_LLM_OPENAI_ENDPOINT_STREAM_USAGE", "true")
     # The journal check downloads a few hundred MB in the background, which would start again with every question.
     for engine in ("ARXIV", "NASA_ADS", "OPENALEX", "SEMANTIC_SCHOLAR"):
         os.environ[f"LDR_SEARCH_ENGINE_WEB_{engine}_JOURNAL_REPUTATION_ENABLED"] = "false"

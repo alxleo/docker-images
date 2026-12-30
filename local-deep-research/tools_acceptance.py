@@ -25,6 +25,7 @@ SITE = f"http://127.0.0.1:{os.environ.get('TOOLS_PORT', '8080')}"
 SLOW = float(os.environ.get("TOOLS_SLOW_SECONDS", "9"))
 failures = []
 requests_seen = []
+stream_options = []
 
 
 def check(what: str, actual: object, expected: object = True):
@@ -69,7 +70,9 @@ class Stand(BaseHTTPRequestHandler):
             json.dumps({**base, "object": "chat.completion.chunk", "choices": [{"index": 0, "delta": delta, "finish_reason": end}]})
             for delta, end in ((message, None), ({}, reason))
         ]
-        if asked.get("stream_options", {}).get("include_usage"):
+        include_usage = asked.get("stream_options", {}).get("include_usage")
+        stream_options.append(include_usage)
+        if include_usage:
             events.extend([json.dumps({**base, "choices": [], "usage": usage})] * 2)
         self.reply("".join(f"data: {event}\n\n" for event in [*events, "[DONE]"]).encode(), "text/event-stream")
 
@@ -114,6 +117,7 @@ async def main():
     check("the slow answer arrives in a new session", (error, "https://example.org/festival" in text), (False, True))
     report = json.loads(text.split("Usage receipt\n")[-1])
     check("same question", report["run_id"], research_id)
+    check("stream requests opt into usage", bool(stream_options) and all(stream_options))
     check("all requests reported", report["endpoint_coverage"], "complete")
     counts = report["models"]["stand-in"]
     check("every model request counted once", counts["calls"] + fast["totals"]["calls"], len(requests_seen))

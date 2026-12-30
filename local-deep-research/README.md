@@ -49,6 +49,7 @@ flowchart LR
 | Accounts and reports | None. It needs no `LDR_SIGN_IN_SECRET` and no `/data`, and should get neither |
 | Answers | Kept in memory for a day, and lost when it restarts |
 | Usage | Each finished answer ends with `Usage receipt` and one JSON line. The same `run_id` identifies the answer and its receipt on every read. |
+| Streamed usage | The tool process requests usage by default for the OpenAI-compatible endpoint. Set `LDR_LLM_OPENAI_ENDPOINT_STREAM_USAGE=false` for servers that reject `stream_options`. Missing usage stays unknown. |
 | Journal quality check | Off, because it would download a few hundred MB for every question |
 
 | Receipt field | Meaning |

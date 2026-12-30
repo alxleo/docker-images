@@ -36,7 +36,6 @@ def test_assistants_can_ask_and_collect_an_answer(image_ref, docker):
         "RESEARCH_WAIT_SECONDS": "2",
         "LDR_LLM_PROVIDER": "openai_endpoint",
         "LDR_LLM_MODEL": "stand-in",
-        "LDR_LLM_OPENAI_ENDPOINT_STREAM_USAGE": "true",
         "LDR_LLM_OPENAI_ENDPOINT_URL": "http://127.0.0.1:18781/v1",
         "LDR_LLM_OPENAI_ENDPOINT_API_KEY": "acceptance-only",
         "LDR_SEARCH_TOOL": "searxng",

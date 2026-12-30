@@ -5,6 +5,8 @@ import re
 from itertools import count
 from threading import Lock
 
+from openai._streaming import SSEDecoder
+
 
 def number(*values):
     return next((value for value in values if type(value) is int and 0 <= value < 2**63), None)
@@ -60,38 +62,52 @@ class Observer:
         attempt = response.request.extensions.get("research_attempt")
         if attempt is None:
             return None
-        stream = "text/event-stream" in response.headers.get("content-type", "").lower()
-        buffer = bytearray()
 
-        def feed(chunk):
-            if chunk is not None:
-                buffer.extend(chunk)
-                if not stream:
+        def record(data):
+            usage = decode(data).get("usage")
+            if isinstance(usage, dict) and usage:
+                self.emit(attempt=attempt, usage=tokens(usage))
+
+        if "text/event-stream" not in response.headers.get("content-type", "").lower():
+            buffer = bytearray()
+
+            def feed_json(chunk):
+                if chunk is not None:
+                    buffer.extend(chunk)
                     return
-            while buffer:
-                if stream:
-                    end = buffer.find(b"\n")
-                    if end == -1:
-                        return
-                    line = buffer[:end].strip()
-                    del buffer[: end + 1]
-                    if not line.startswith(b"data:"):
-                        continue
-                    data = line[5:].strip()
-                    if data == b"[DONE]":
-                        self.emit(attempt=attempt, finished=response.is_success)
-                        return
-                else:
-                    data = bytes(buffer)
-                    buffer.clear()
-                usage = decode(data).get("usage")
-                if isinstance(usage, dict) and usage:
-                    self.emit(attempt=attempt, usage=tokens(usage))
-                if not stream:
+                record(buffer)
+                buffer.clear()
+                self.emit(attempt=attempt, finished=response.is_success)
+
+            return feed_json
+
+        # The SDK may stop reading as soon as it sees [DONE]. Dispatch CR
+        # immediately and consume a following LF even across chunk boundaries.
+        events = SSEDecoder()
+        pending = bytearray()
+        after_cr = False
+
+        def feed_stream(chunk):
+            nonlocal after_cr
+            if not chunk:
+                return
+            if after_cr:
+                chunk = chunk.removeprefix(b"\n")
+            after_cr = chunk.endswith(b"\r")
+            *lines, tail = re.split(rb"\r\n?|\n", chunk)
+            for line in lines:
+                pending.extend(line)
+                event = events.decode(pending.decode("utf-8-sig", errors="replace"))
+                pending.clear()
+                if event is None:
+                    continue
+                if event.data == "[DONE]":
                     self.emit(attempt=attempt, finished=response.is_success)
                     return
+                record(event.data)
+            pending.extend(tail)
 
-        return feed
+        return feed_stream
 
     def response(self, response):
         feed = self.observe(response)
