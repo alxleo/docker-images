@@ -475,12 +475,6 @@ aube = { path = ".mise/locks/npm-jscpd/5.4.4", digest = "sha256:06b46d1d1930c11a
 backend = "npm:jscpd"
 specifiers = ["5.4.4"]
 
-[[tools."npm:json-schema-to-typescript"]]
-version = "16.0.0"
-aube = { path = ".mise/locks/npm-json-schema-to-typescript/16.0.0", digest = "sha256:19eb3de01774fbb2db203e06efffeb1b2f3dfb193534cbc1ff4d62323d26c2be" }
-backend = "npm:json-schema-to-typescript"
-specifiers = ["16.0.0"]
-
 [[tools.opentofu]]
 version = "1.13.14"
 backend = "aqua:opentofu/opentofu"
