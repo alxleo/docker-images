@@ -42,7 +42,6 @@ yq = "4.55.1"
 lychee = "0.24.2"
 "pipx:ansible-core" = { version = "2.22.1", python = "3.13" }
 "npm:actions-up" = "2.1.0"
-"npm:json-schema-to-typescript" = "16.0.0"
 "npm:dependency-cruiser" = "18.9.1"
 "npm:@axe-core/cli" = "4.14.1"
 "npm:jscpd" = "5.4.4"
