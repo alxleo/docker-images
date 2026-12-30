@@ -24,6 +24,8 @@ from mcp import ClientSession
 SITE = f"http://127.0.0.1:{os.environ.get('TOOLS_PORT', '8080')}"
 SLOW = float(os.environ.get("TOOLS_SLOW_SECONDS", "9"))
 failures = []
+requests_seen = []
+stream_options = []
 
 
 def check(what: str, actual: object, expected: object = True):
@@ -48,6 +50,7 @@ class Stand(BaseHTTPRequestHandler):
 
     def do_POST(self):
         asked = json.loads(self.rfile.read(int(self.headers["content-length"])))
+        requests_seen.append(asked["model"])
         searched = any(message["role"] == "tool" for message in asked["messages"])
         message, reason = {"role": "assistant", "content": "It is on 14 March [1]."}, "stop"
         if asked.get("tools") and not searched:
@@ -57,7 +60,9 @@ class Stand(BaseHTTPRequestHandler):
             message = {"role": "assistant", "tool_calls": [{"index": 0, "id": "c1", "type": "function", "function": call}]}
             reason = "tool_calls"
         base = {"id": "1", "created": 1, "model": asked["model"]}
+        usage = {"prompt_tokens": 13, "completion_tokens": 4, "prompt_tokens_details": {"cached_tokens": 7}}
         if not asked.get("stream"):
+            base["usage"] = usage
             choice = {"index": 0, "message": message, "finish_reason": reason}
             self.reply(json.dumps({**base, "object": "chat.completion", "choices": [choice]}).encode())
             return
@@ -65,6 +70,10 @@ class Stand(BaseHTTPRequestHandler):
             json.dumps({**base, "object": "chat.completion.chunk", "choices": [{"index": 0, "delta": delta, "finish_reason": end}]})
             for delta, end in ((message, None), ({}, reason))
         ]
+        include_usage = asked.get("stream_options", {}).get("include_usage")
+        stream_options.append(include_usage)
+        if include_usage:
+            events.extend([json.dumps({**base, "choices": [], "usage": usage})] * 2)
         self.reply("".join(f"data: {event}\n\n" for event in [*events, "[DONE]"]).encode(), "text/event-stream")
 
 
@@ -98,12 +107,22 @@ async def main():
     check("a second question is answered during the first", (error, time.monotonic() - began < SLOW), (False, True))
     check("the answer cites its source", "14 March" in text and "[1]" in text and "https://example.org/festival" in text)
 
+    fast = json.loads(text.split("Usage receipt\n")[-1])
+    check("two different runs", fast["run_id"] != research_id)
     text = "research_id"
     for _ in range(60):
         error, text = await call("research_result", research_id=research_id)
         if "research_id" not in text:
             break
     check("the slow answer arrives in a new session", (error, "https://example.org/festival" in text), (False, True))
+    report = json.loads(text.split("Usage receipt\n")[-1])
+    check("same question", report["run_id"], research_id)
+    check("stream requests opt into usage", bool(stream_options) and all(stream_options))
+    check("all requests reported", report["endpoint_coverage"], "complete")
+    counts = report["models"]["stand-in"]
+    check("every model request counted once", counts["calls"] + fast["totals"]["calls"], len(requests_seen))
+    check("cached input counted once", counts["total"], 17 * counts["calls"])
+    check("cache hits", counts["cache_read"], 7 * counts["calls"])
     check("a finished answer can be read again", await call("research_result", research_id=research_id), (False, text))
     check("an unknown id", (await call("research_result", research_id="nope"))[0])
     check("an empty question", (await call("research", question="  "))[0])
