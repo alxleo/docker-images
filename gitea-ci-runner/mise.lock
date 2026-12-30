@@ -172,20 +172,20 @@ url = "https://github.com/cue-lang/cue/releases/download/v0.18.1/cue_v0.18.1_lin
 url_api = "https://api.github.com/repos/cue-lang/cue/releases/assets/890751525"
 
 [[tools.d2]]
-version = "v0.12.0"
+version = "v0.12.1"
 backend = "aqua:d2lang/d2"
-specifiers = ["v0.12.0"]
+specifiers = ["v0.12.1"]
 
 [tools.d2."platforms.linux-arm64"]
-checksum = "sha256:fe0223eaa34336154766bbf945507cab79abfc91c8ad0f9a94f08fd4ec8d1ef5"
-url = "https://github.com/d2lang/d2/releases/download/v0.12.0/d2-v0.12.0-linux-arm64.tar.gz"
-url_api = "https://api.github.com/repos/d2lang/d2/releases/assets/908157750"
+checksum = "sha256:015aaff15a5ca8ef44d16434584a4bff654d0919b9785770fbcd124fa27fcf83"
+url = "https://github.com/d2lang/d2/releases/download/v0.12.1/d2-v0.12.1-linux-arm64.tar.gz"
+url_api = "https://api.github.com/repos/d2lang/d2/releases/assets/945827580"
 provenance = "github-attestations"
 
 [tools.d2."platforms.linux-x64"]
-checksum = "sha256:8daa31858e841345798c8b1ab54ef815f07b3f4318f39e764784d23178124001"
-url = "https://github.com/d2lang/d2/releases/download/v0.12.0/d2-v0.12.0-linux-amd64.tar.gz"
-url_api = "https://api.github.com/repos/d2lang/d2/releases/assets/908157595"
+checksum = "sha256:a8f0d81ba6f9899ea077abdb50e8dde210de012c0f9234ae1d1aee15e6165bfe"
+url = "https://github.com/d2lang/d2/releases/download/v0.12.1/d2-v0.12.1-linux-amd64.tar.gz"
+url_api = "https://api.github.com/repos/d2lang/d2/releases/assets/945827448"
 provenance = "github-attestations"
 
 [[tools.flux2]]
@@ -240,20 +240,20 @@ url_api = "https://api.github.com/repos/fluxcd/flux-schema/releases/assets/84493
 provenance = "github-attestations"
 
 [[tools."github:home-operations/flate"]]
-version = "0.8.2"
+version = "0.8.3"
 backend = "github:home-operations/flate"
-specifiers = ["v0.8.2"]
+specifiers = ["v0.8.3"]
 
 [tools."github:home-operations/flate"."platforms.linux-arm64"]
-checksum = "sha256:f7397ec4f0bc5dd490619497338c04b0771a59814c875be104def7dc3c26e741"
-url = "https://github.com/home-operations/flate/releases/download/v0.8.2/flate_0.8.2_linux_arm64.tar.gz"
-url_api = "https://api.github.com/repos/home-operations/flate/releases/assets/822362517"
+checksum = "sha256:da3ac2c90d18eda82d9c7277dac2e5e9ee5ebee07a5f6fad77dcd89e4d9ef8a9"
+url = "https://github.com/home-operations/flate/releases/download/v0.8.3/flate_0.8.3_linux_arm64.tar.gz"
+url_api = "https://api.github.com/repos/home-operations/flate/releases/assets/931409787"
 provenance = "github-attestations"
 
 [tools."github:home-operations/flate"."platforms.linux-x64"]
-checksum = "sha256:04ace7eae3a7f4ed3b3636ce08aeb5f5146866476501005c820efbde0656f2a1"
-url = "https://github.com/home-operations/flate/releases/download/v0.8.2/flate_0.8.2_linux_amd64.tar.gz"
-url_api = "https://api.github.com/repos/home-operations/flate/releases/assets/822362512"
+checksum = "sha256:b014584efef9ce2f6525f0c08ba5aaba6ee17310721b94ffe38d6c8bc44ef322"
+url = "https://github.com/home-operations/flate/releases/download/v0.8.3/flate_0.8.3_linux_amd64.tar.gz"
+url_api = "https://api.github.com/repos/home-operations/flate/releases/assets/931409782"
 provenance = "github-attestations"
 
 [[tools."github:kubernetes-sigs/kwok"]]
@@ -667,20 +667,20 @@ url_api = "https://api.github.com/repos/getsops/sops/releases/assets/486808201"
 provenance = "cosign"
 
 [[tools.talosctl]]
-version = "1.14.8"
+version = "1.15.0"
 backend = "aqua:siderolabs/talos"
-specifiers = ["1.14.8"]
+specifiers = ["1.15.0"]
 
 [tools.talosctl."platforms.linux-arm64"]
-checksum = "sha256:8ccbb38dce92262f72f1f520b19c64c1f74cae9f21e3419f86aaf170cb0083b0"
-url = "https://github.com/siderolabs/talos/releases/download/v1.14.8/talosctl-linux-arm64"
-url_api = "https://api.github.com/repos/siderolabs/talos/releases/assets/855010445"
+checksum = "sha256:039f7b831dabb96a7811d9e7330a974e9cbf16d6e6f81406a54b1a47ec146399"
+url = "https://github.com/siderolabs/talos/releases/download/v1.15.0/talosctl-linux-arm64"
+url_api = "https://api.github.com/repos/siderolabs/talos/releases/assets/927952077"
 provenance = "cosign"
 
 [tools.talosctl."platforms.linux-x64"]
-checksum = "sha256:cb13f4841d9c41763bf5e95a8a069bfac5d5e914bb99d4d0f3d53ce3b63a7ece"
-url = "https://github.com/siderolabs/talos/releases/download/v1.14.8/talosctl-linux-amd64"
-url_api = "https://api.github.com/repos/siderolabs/talos/releases/assets/855010468"
+checksum = "sha256:609de34d0484df86edd70c75b6718e5de7260f11ca7b55cd68bc629d8fccd8da"
+url = "https://github.com/siderolabs/talos/releases/download/v1.15.0/talosctl-linux-amd64"
+url_api = "https://api.github.com/repos/siderolabs/talos/releases/assets/927952055"
 provenance = "cosign"
 
 [[tools.terraform-docs]]
