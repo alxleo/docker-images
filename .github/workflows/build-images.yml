@@ -482,10 +482,10 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           enable-cache: false
-      - name: Tool filtering + secret tests
+      - name: Secret injection tests
         env:
           TEST_MCP_IMAGE: test-mcp-karakeep:latest
-        run: uv run --with pytest --with requests -- python -m pytest test/test_tool_filtering.py -v --tb=short
+        run: uv run --with pytest --with requests -- python -m pytest test/test_secret_injection.py -v --tb=short
       - name: Dump remaining container logs on failure
         if: failure()
         run: |

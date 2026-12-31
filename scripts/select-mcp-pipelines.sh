@@ -24,7 +24,7 @@ if [[ -n "$changed_paths" ]]; then
             scripts/mcp-contract.py | test/run-mcp-image-smoke.sh | \
             test/test-mcp-smoke.sh | test/test_entrypoint.py | \
             test/test_mcp_contract.py | test/test_mcp_stack.py | \
-            test/test_tool_filtering.py)
+            test/test_secret_injection.py)
             mcp=true
             ;;
         *) ;;

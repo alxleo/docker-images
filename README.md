@@ -49,10 +49,10 @@ The previously published GHCR tags are available for existing pins. These images
 
 The build matrix reads [`mcp-images.json`](mcp-images.json). The shared legacy images follow this pattern:
 - npm-based: `mcp/Dockerfile.npm` | Python-based: `mcp/Dockerfile.python`
-- Shared `mcp/entrypoint.py` handles mcp-proxy startup, tool filtering, and secret injection
+- Shared `mcp/entrypoint.py` handles mcp-proxy startup and secret injection
 - Health: `GET /ping` on port `8080` (from `mcp-proxy`, validated by CI)
 
-Custom servers can instead expose native Streamable HTTP. `mcp-reddit` does so on `/mcp`, with protocol-aware image tests and no Node.js proxy or filter packages. `mcp-slack` runs the upstream server's own transport on `/mcp` and takes its token from `SLACK_MCP_XOXP_TOKEN`. It has no health endpoint, so check the port. Its image tag keeps an `-http` suffix so that deployments of the earlier proxy image are not moved onto it by a digest update.
+Custom servers can instead expose native Streamable HTTP. `mcp-reddit` does so on `/mcp`, with protocol-aware image tests and no Node.js proxy. `mcp-slack` runs the upstream server's own transport on `/mcp` and takes its token from `SLACK_MCP_XOXP_TOKEN`. It has no health endpoint, so check the port. Its image tag keeps an `-http` suffix so that deployments of the earlier proxy image are not moved onto it by a digest update.
 
 `mcp-openbb` runs the upstream `openbb-mcp` launcher on port `8080` at `/mcp`. It pins Core/MCP 2.0.1, the SEC/FRED/ECB/CBOE/Nasdaq/BLS/Federal Reserve extensions at 2.0.0, Yahoo Finance at 2.1.0, and IMF at 3.0.0. The runtime allow-list is `bls,cboe,ecb,federal_reserve,fred,imf,nasdaq,sec,yfinance`; CLI tools, bundled skills, `run_pipeline`, and `install_skill` are disabled. OpenBB state lives under `/home/app/.openbb_platform`; `/cache`, `/data`, and `/tmp` are writable for runtime mounts. CBOE and Nasdaq use OpenBB's native `preferences.cache_directory` setting and write their SQLite response caches under `/cache/http`; BLS metadata is shipped in the package and its request memoization is in memory. The default image settings point `cache_directory` to `/cache` and `data_directory` to `/data`; homelab may project `user_settings.json` at `/home/app/.openbb_platform/user_settings.json` with the same preferences plus provider credentials. Credentials and provider settings belong in homelab-projected files rather than the image. The pinned BLS 2.0.0 series fetcher inherits mandatory credential validation, despite upstream documentation describing the key as optional. Keyless metadata search works; series retrieval needs a BLS key or a supported upstream fix. Start it with `--app /opt/openbb-research/integration.py` and add `research` to the allowed and default tool categories for two keyless UK tools: Bank of England gilt curves and iShares gilt fund profiles.
 
@@ -60,13 +60,13 @@ Custom servers can instead expose native Streamable HTTP. `mcp-reddit` does so o
 
 ## ToolHive MCP Fleet
 
-[`mcp-fleet.json`](mcp-fleet.json) describes MCP runtime configurations, including direct upstream connections and packages. It pins ToolHive, MCPJam, Node 26, Python 3.14, packages, ports, secret references, networks, mounts, and removal criteria for the workload that still depends on a legacy wrapper. Homelab can consume this catalog without inheriting image-generation or tool-filter logic; it remains responsible for secret values, host paths, Docker networks, supervision, and gateway exposure.
+[`mcp-fleet.json`](mcp-fleet.json) describes MCP runtime configurations, including direct upstream connections and packages. It pins ToolHive, MCPJam, Node 26, Python 3.14, packages, ports, secret references, networks, mounts, and removal criteria for the workload that still depends on a legacy wrapper. Homelab can consume this catalog without inheriting image-generation logic; it remains responsible for secret values, host paths, Docker networks, supervision, and gateway exposure.
 
 The ToolHive plan runs Sequential Thinking directly from its pinned upstream package. Its contract remains here as a runtime acceptance oracle.
 
 Secret-bearing plans use ToolHive's read-only environment provider. Consumers set `TOOLHIVE_SECRETS_PROVIDER=environment` and expose only the named `TOOLHIVE_SECRET_*` variables to the ToolHive process; the catalog and rendered plan contain references, never values.
 
-Where a reviewed contract lock exists, its tool names are also the fleet's explicit ToolHive allow-list. Changing the exposed surface therefore requires one reviewable change to both the lock and catalog instead of an opaque `FILTER_INCLUDE` or `FILTER_EXCLUDE` value inside a container.
+Where a reviewed contract lock exists, its tool names are also the fleet's explicit ToolHive allow-list. Changing the exposed surface therefore requires one reviewable change to both the lock and catalog.
 
 Validate the catalog and render a consumer-neutral execution plan:
 
@@ -133,7 +133,7 @@ Base images mirrored to `ghcr.io/alxleo/base-images/` -- zero Docker Hub depende
 |-------|------|---------|
 | Per-image tests | `<image>/test_<image>.py` (pytest against `IMAGE_REF`) | Image changes |
 | MCP E2E stack | Stock Caddy routing and the full Caddy -> mcp-proxy -> MCP server chain | MCP runtime, Caddy fixtures, or shared CI changes |
-| MCP smoke | Standalone health + MCP initialize plus tool filtering and secret tests | Legacy MCP runtime or shared CI changes |
+| MCP smoke | Standalone health + MCP initialize plus secret tests | Legacy MCP runtime or shared CI changes |
 
 Run the fast local preflight before pushing:
 
