@@ -1,7 +1,6 @@
 {
   "registry": "ghcr.io/alxleo",
   "images": [
-    "mcp-auth-proxy",
     "mcp-karakeep",
     "mcp-reddit",
     "mcp-slack",

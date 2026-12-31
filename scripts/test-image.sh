@@ -10,7 +10,7 @@ usage() {
 Usage: scripts/test-image.sh <image-name-or-context>
 
 Examples:
-  scripts/test-image.sh mcp-auth-proxy
+  scripts/test-image.sh transmute
   scripts/test-image.sh mcp-reddit
 EOF
 }
