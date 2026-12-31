@@ -11,8 +11,9 @@
 #
 # Retire the whole image for ghcr.io/sigbit/mcp-auth-proxy once upstream's
 # published image has golang.org/x/net 0.64.0 or later and a binary built with
-# Go 1.26.12 or later (check both with `go version -m`; v2.12.0 has neither),
-# and each patch below has met its own condition or is no longer needed.
+# Go 1.26.12, or 1.27.5 on the 1.27 line, or later (check both with
+# `go version -m`; v2.12.0 has neither), and each patch below has met its own
+# condition or is no longer needed.
 
 ARG BUILDPLATFORM
 FROM --platform=$BUILDPLATFORM ghcr.io/alxleo/base-images/golang:1.26-bookworm AS builder
