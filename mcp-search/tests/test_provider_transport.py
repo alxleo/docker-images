@@ -8,7 +8,8 @@ import time
 from datetime import UTC, datetime, timedelta
 from functools import partial
 from pathlib import Path
-from urllib.parse import parse_qs
+from typing import Literal
+from urllib.parse import parse_qs, urlsplit
 
 import httpx2
 import pytest
@@ -58,17 +59,20 @@ class Provider:
         return mcp_response(request)
 
 
-def mcp_response(request: httpx2.Request) -> httpx2.Response:
+def mcp_response(request: httpx2.Request, results: list[dict[str, str]] | None = None) -> httpx2.Response:
     if request.method != "POST":
         return httpx2.Response(405 if request.method == "GET" else 200)
     message = json.loads(request.content)
     if "id" not in message:
         return httpx2.Response(202)
+    result: dict[str, object]
     if message["method"] == "initialize":
         version = message["params"]["protocolVersion"]
         result = {"protocolVersion": version, "capabilities": {}, "serverInfo": {"name": "p", "version": "1"}}
     elif message["method"] == "tools/call":
         result = {"content": [{"type": "text", "text": "found"}]}
+        if results is not None:
+            result["structuredContent"] = {"results": results}
     else:
         result = {"tools": []}
     return httpx2.Response(200, json={"jsonrpc": "2.0", "id": message["id"], "result": result})
@@ -370,6 +374,85 @@ def test_each_documented_request_and_answer(connect, ask, provider, key_header, 
 
 
 METASEARCH = "http://metasearch.example/search"
+
+
+def score_known_answer(
+    payload: dict[str, object], expected_host: str, expected_thread: str
+) -> Literal["invalid", "empty", "off_domain", "wrong_thread", "found"]:
+    """Score the raw JSON of a strict-domain case before inspecting any fallback."""
+    rows = payload.get("results")
+    if payload.get("error") or not isinstance(rows, list):
+        return "invalid"
+    if not rows:
+        return "empty"
+
+    found = False
+    for row in rows:
+        if not isinstance(row, dict):
+            return "invalid"
+        url = row.get("url")
+        if not isinstance(url, str):
+            return "invalid"
+        try:
+            parsed = urlsplit(url)
+        except ValueError:
+            return "invalid"
+        if parsed.scheme not in {"https", "http"} or parsed.hostname != expected_host:
+            return "off_domain"
+        if parsed.path == expected_thread or parsed.path.startswith(expected_thread + "/"):
+            found = True
+    return "found" if found else "wrong_thread"
+
+
+@pytest.mark.parametrize("payload", [{}, {"results": None}, {"results": [{}]}, {"error": "unavailable", "results": []}])
+def test_known_answer_distinguishes_invalid_responses_from_empty(payload):
+    assert score_known_answer(payload, "www.reddit.com", "/r/cloudboats/comments/abc123") == "invalid"
+
+
+@pytest.mark.parametrize(
+    ("links", "verdict"),
+    [
+        pytest.param(["correct"], "found", id="known-thread"),
+        pytest.param(["off_domain"], "off_domain", id="lookalike-host"),
+        pytest.param(["correct", "off_domain"], "off_domain", id="mixed-domains"),
+        pytest.param(["wrong_thread"], "wrong_thread", id="same-title-different-thread"),
+        pytest.param([], "empty", id="empty-with-successful-fallback"),
+    ],
+)
+def test_known_answer_scores_the_first_response(monkeypatch, connect, links, verdict):
+    monkeypatch.setenv("METASEARCH_URL", METASEARCH)
+    host = "www.reddit.com"
+    thread = "/r/cloudboats/comments/abc123"
+    # The saved Moon sails replay uses the same title for the target and distractors.
+    urls = {
+        "correct": f"https://{host}{thread}/moon_sails/",
+        "off_domain": f"https://{host}.invalid{thread}/moon_sails/",
+        "wrong_thread": f"https://{host}{thread}x/moon_sails/",
+    }
+    raw = {
+        "results": [{"title": "Moon sails", "url": urls[link], "engines": ["yahoo", "yandex"]} for link in links],
+        "unresponsive_engines": [],
+    }
+    primary_scores = []
+
+    def handler(request):
+        if request.url.host == "metasearch.example":
+            assert request.url.params["format"] == "json"
+            primary_scores.append(score_known_answer(raw, host, thread))
+            return httpx2.Response(200, json=raw)
+        return mcp_response(request, results=[{"title": "Moon sails", "url": urls["correct"]}])
+
+    connect(handler)
+    result = asyncio.run(server.SearchPool([]).search("Moon sails reddit comments", "find the thread", 5))
+
+    assert primary_scores == [verdict]
+    if verdict == "empty":
+        assert result["provider"] != "metasearch"
+        assert result["attempts"][0]["provider"] == "metasearch"
+        assert result["attempts"][0]["status"] == "failed"
+        assert score_known_answer(result["data"], host, thread) == "found"
+        return
+    assert result["provider"] == "metasearch"
 
 
 @pytest.mark.parametrize(
