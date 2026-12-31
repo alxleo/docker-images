@@ -20,7 +20,7 @@ FROM oven/bun:1.5.0@sha256:01967713f1169462f5d7a800801b3371a1061262bb44b9425a904
 # The pinned Gitea image supplies the reviewed Docker client, Compose, Buildx,
 # and Git LFS binaries without bringing its runner tool cache or daemon into
 # the final image.
-FROM docker.gitea.com/runner-images:ubuntu-26.04@sha256:84d1dc7112959c55e75b4c91d6c8877d2a03a8bdbe7f0d3fdcd2b54924dd90ce AS runner-tools
+FROM docker.gitea.com/runner-images:ubuntu-26.04@sha256:7f78df4a612b7a6961aaab3a2433a6c2afdb8a1197ececf33322cab92aad6cb9 AS runner-tools
 
 # Ubuntu publishes a multi-platform index; pinning the mirrored index keeps
 # amd64 and arm64 jobs on the same reviewed release.

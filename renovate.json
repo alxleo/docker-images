@@ -262,15 +262,33 @@
       "minimumReleaseAge": "3 days"
     },
     {
-      "description": "OpenTofu and conftest stay with the separately reviewed Atlantis executor pair.",
+      "description": "conftest moves with the separately reviewed Atlantis executor.",
       "matchManagers": [
         "mise"
       ],
       "matchDepNames": [
-        "opentofu",
         "conftest"
       ],
       "enabled": false
+    },
+    {
+      "description": "OpenTofu gets its own PR, and its patches keep coming while a new release line waits for approval.",
+      "matchDepNames": [
+        "opentofu"
+      ],
+      "groupName": "OpenTofu",
+      "separateMinorPatch": true
+    },
+    {
+      "description": "Approve a new OpenTofu release line once Atlantis runs it.",
+      "matchDepNames": [
+        "opentofu"
+      ],
+      "matchUpdateTypes": [
+        "major",
+        "minor"
+      ],
+      "dependencyDashboardApproval": true
     },
     {
       "description": "Bun is copied from the upstream image after mise installation; both version pins must move together.",

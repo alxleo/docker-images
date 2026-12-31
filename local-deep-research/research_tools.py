@@ -18,6 +18,7 @@ from dataclasses import dataclass, field
 
 from mcp.server.fastmcp import FastMCP  # pyright: ignore[reportAttributeAccessIssue]  # the shared linter has a newer mcp
 from mcp.server.fastmcp.exceptions import ToolError
+from research_usage import Observer, receipt
 from starlette.responses import PlainTextResponse
 
 WAIT = float(os.environ.get("RESEARCH_WAIT_SECONDS", "45"))
@@ -39,26 +40,30 @@ slots = asyncio.Semaphore(RUNNING)
 server = FastMCP("deep-research", host="0.0.0.0", port=8080, stateless_http=True, log_level="WARNING")
 
 
-async def run(question):
+async def run(question, research_id):
     """Answer in a process of its own: upstream researches on a main thread only, and a stuck run can be stopped."""
+    started = time.monotonic()
     text = question.encode(errors="replace")
     async with slots:
         child = await asyncio.create_subprocess_exec(
             sys.executable, __file__, "answer", stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE
         )
+        communication = asyncio.create_task(child.communicate(text))
         try:
-            answer, _ = await asyncio.wait_for(child.communicate(text), LIMIT)
-        except TimeoutError:
-            raise ToolError(f"The research was stopped after {LIMIT // 60} minutes. Ask a narrower question.") from None
+            done, _ = await asyncio.wait({communication}, timeout=LIMIT)
         finally:
             # Whatever went wrong, no research runs on without a slot.
             if child.returncode is None:
                 child.kill()
                 await child.wait()
+        data, _ = await communication
+    answer, usage = receipt(data, research_id, time.monotonic() - started, bool(done) and child.returncode == 0)
+    if not done:
+        raise ToolError(f"The research was stopped after {LIMIT // 60} minutes. Ask a narrower question." + usage)
     # The reason can quote a provider's reply, so it stays in the log.
-    if child.returncode or not answer.strip():
-        raise ToolError(FAILED)
-    return answer.decode().strip()
+    if child.returncode or not answer:
+        raise ToolError(FAILED + usage)
+    return answer + usage
 
 
 async def collect(research_id):
@@ -79,6 +84,7 @@ async def research(question: str) -> str:
     Use it for questions that need several sources compared, not for a quick lookup. Ask
     one complete question, with any context it needs. It takes 1 to 5 minutes: if the
     answer is not ready within a minute, you get a research_id for research_result.
+    Finished answers end with a JSON usage receipt for the observed model requests.
     """
     question = question.strip()
     if not 3 <= len(question) <= 10_000:
@@ -86,7 +92,7 @@ async def research(question: str) -> str:
     if sum(not job.task.done() for job in jobs.values()) >= RUNNING + WAITING:
         raise ToolError("Too many questions are being researched. Try again in a few minutes.")
     research_id = secrets.token_urlsafe(12)
-    task = asyncio.create_task(run(question))
+    task = asyncio.create_task(run(question, research_id))
     task.add_done_callback(lambda _: asyncio.get_running_loop().call_later(KEEP, jobs.pop, research_id, None))
     jobs[research_id] = Job(task)
     return await collect(research_id)
@@ -110,6 +116,8 @@ def answer():
     # Libraries may print, so only the answer gets the real stdout.
     out = os.fdopen(os.dup(1), "w")
     os.dup2(2, 1)
+    # Some compatible endpoints reject stream_options. Keep an explicit opt-out.
+    os.environ.setdefault("LDR_LLM_OPENAI_ENDPOINT_STREAM_USAGE", "true")
     # The journal check downloads a few hundred MB in the background, which would start again with every question.
     for engine in ("ARXIV", "NASA_ADS", "OPENALEX", "SEMANTIC_SCHOLAR"):
         os.environ[f"LDR_SEARCH_ENGINE_WEB_{engine}_JOURNAL_REPUTATION_ENABLED"] = "false"
@@ -124,11 +132,12 @@ def answer():
     enforce_process_dump_policy()
     code = 0
     try:
+        observer = Observer(out)
+        observer.install()
         result = quick_summary(sys.stdin.read(), settings_snapshot=create_settings_snapshot())
         if result.get("error"):
             raise RuntimeError(result["error"])
-        out.write(result["formatted_findings"])
-        out.flush()
+        observer.emit(answer=result["formatted_findings"])
     except Exception:  # noqa: BLE001 -- any failure must reach the log and the exit code
         logger.exception("Research failed")
         code = 1

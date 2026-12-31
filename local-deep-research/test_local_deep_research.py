@@ -70,3 +70,9 @@ def test_it_will_not_start_without_a_real_secret(image_ref):
         result = subprocess.run(["docker", "run", "--rm", *secret, image_ref], capture_output=True, text=True, check=False)
         assert result.returncode != 0
         assert "LDR_SIGN_IN_SECRET must be at least 32 characters" in result.stderr
+
+
+def test_usage_receipts(image_ref, docker):
+    script = Path(__file__).with_name("usage_acceptance.py")
+    docker.run(*docker.HARDENED, "--network", "none", "--workdir", "/opt/research-tools",
+               "--entrypoint", "python", image_ref, "-", input_text=script.read_text())

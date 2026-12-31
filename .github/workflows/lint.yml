@@ -18,7 +18,7 @@ env:
 jobs:
   scope:
     if: github.event_name == 'pull_request'
-    uses: alxleo/coding-standards/.github/workflows/pr-scope.yml@v1.21.9 # zizmor: ignore[unpinned-uses] (immutable release)
+    uses: alxleo/coding-standards/.github/workflows/pr-scope.yml@v1.21.11 # zizmor: ignore[unpinned-uses] (immutable release)
     with:
       runner: ubuntu-latest
 
@@ -27,7 +27,7 @@ jobs:
     if: >-
       !cancelled() && (github.event_name == 'push' ||
       (needs.scope.result == 'success' && needs.scope.outputs.markdown-only != 'true'))
-    uses: alxleo/coding-standards/.github/workflows/stock-lint.yml@v1.21.9 # zizmor: ignore[unpinned-uses] (immutable release)
+    uses: alxleo/coding-standards/.github/workflows/stock-lint.yml@v1.21.11 # zizmor: ignore[unpinned-uses] (immutable release)
     with:
       runner: ubuntu-latest
       consumer-config: .mega-linter.yml
