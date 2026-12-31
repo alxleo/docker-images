@@ -12,7 +12,7 @@
 ARG BUILDPLATFORM
 FROM --platform=$BUILDPLATFORM ghcr.io/alxleo/base-images/golang:1.26-bookworm AS builder
 
-ARG MCP_AUTH_PROXY_VERSION=v2.11.5
+ARG MCP_AUTH_PROXY_VERSION=v2.12.0
 
 WORKDIR /src
 RUN git clone --branch ${MCP_AUTH_PROXY_VERSION} --depth 1 https://github.com/sigbit/mcp-auth-proxy.git .
