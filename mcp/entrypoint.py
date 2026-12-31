@@ -145,7 +145,6 @@ def build_mcp_command() -> list[str]:
         server_args = shlex.split(server_cmd)
     except ValueError as exc:
         log.error("Failed to parse MCP_SERVER_COMMAND: %s", exc)
-        log.error("  Command: %s", _redact(server_cmd))
         log.error("  Check for unmatched quotes in the command string.")
         sys.exit(1)
     proxy_cmd.extend(["--", *server_args])
