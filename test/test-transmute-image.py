@@ -24,7 +24,6 @@ from db import (
     ConversionJobDB,
     ConversionRelationsDB,
     FileDB,
-    SettingsDB,
 )
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
@@ -32,13 +31,13 @@ from main import create_app
 from PIL import Image
 
 
-def convert(client, headers, name, contents, target, quality=None):
+def convert(client, headers, name, contents, target):
     response = client.post("/api/files", headers=headers, files={"file": (name, contents)})
     assert response.status_code == 200, response.text
     file_id = response.json()["metadata"]["id"]
     response = client.post(
         "/api/conversions", headers=headers,
-        json={"id": file_id, "output_format": target, "quality": quality},
+        json={"id": file_id, "output_format": target},
     )
     assert response.status_code == 200, response.text
     converted_id = response.json()["id"]
@@ -66,12 +65,11 @@ def retention_file(db, hours, contents=b"Synthetic retention acceptance", media_
 
 
 def check_retention():
-    assert SettingsDB().get_settings("retention-fixture")["cleanup_ttl_minutes"] == 1440
     originals = FileDB()
     conversions = ConversionDB()
     compressions = CompressionDB()
-    expired = [retention_file(db, 25) for db in (originals, conversions, compressions)]
-    recent = [retention_file(db, 23) for db in (originals, conversions, compressions)]
+    expired = [retention_file(db, 2) for db in (originals, conversions, compressions)]
+    recent = [retention_file(db, 0.5) for db in (originals, conversions, compressions)]
     relation = {
         "original_file_id": expired[0][0], "original_filename": "fixture.txt",
         "original_media_type": "txt", "original_extension": ".txt",
@@ -84,7 +82,7 @@ def check_retention():
     active = []
     for jobs in (ConversionJobDB(), CompressionJobDB()):
         for state in ("running", "queued"):
-            identifier, path = retention_file(originals, 25)
+            identifier, path = retention_file(originals, 2)
             fields = {"user_id": "retention-fixture", "source_file_id": identifier}
             if isinstance(jobs, ConversionJobDB):
                 fields["output_format"] = "pdf"
@@ -94,7 +92,7 @@ def check_retention():
             with jobs.conn:
                 jobs.conn.execute(f"UPDATE {jobs.TABLE_NAME} SET created_at = '2000-01-01 00:00:00' WHERE id = ?", (job["id"],))
             active.append((jobs, job["id"], identifier, path, state))
-    missing_id, missing_path = retention_file(originals, 25)
+    missing_id, missing_path = retention_file(originals, 2)
     missing_path.unlink()
     cleanup_once()
     for db, (identifier, path) in zip((originals, conversions, compressions), expired, strict=True):
@@ -110,7 +108,7 @@ def check_retention():
         jobs.mark_failed(job_id, "Synthetic acceptance finished")
     cleanup_once()
     assert all(not path.exists() for _, _, _, path, _ in active)
-    print("24-hour cleanup expires uploads/conversions/compressions and relations; both queues protect queued/running sources")
+    print("Cleanup expires uploads/conversions/compressions and relations; both queues protect queued/running sources")
 
 
 def interleave_before_transaction(action):
@@ -135,7 +133,7 @@ def check_cleanup_admission_races():
         (compression_jobs, CompressionJobDB, CompressionJobCreateRequest),
     ):
         for retry in (False, True):
-            identifier, path = retention_file(originals, 25, image.getvalue(), "png")
+            identifier, path = retention_file(originals, 2, image.getvalue(), "png")
             queue = job_type()
             fields = {"user_id": user["uuid"], "source_file_id": identifier}
             if job_type is ConversionJobDB:
@@ -162,7 +160,7 @@ def check_cleanup_admission_races():
             assert not path.exists()
             assert not any(row["source_file_id"] == identifier and row["status"] in {"queued", "running"} for row in queue.list_jobs())
 
-        identifier, path = retention_file(originals, 23, image.getvalue(), "png")
+        identifier, path = retention_file(originals, 0.5, image.getvalue(), "png")
         fields = {"user_id": user["uuid"], "source_file_id": identifier}
         if job_type is ConversionJobDB:
             fields["output_format"] = "jpeg"
@@ -186,7 +184,7 @@ def check_interrupted_conversion_retry():
     originals = FileDB()
     queue = ConversionJobDB()
     owner = {"uuid": "retention-fixture"}
-    identifier, path = retention_file(originals, 23)
+    identifier, path = retention_file(originals, 0.5)
     interrupted = queue.insert_job({"user_id": owner["uuid"], "source_file_id": identifier, "output_format": "pdf"})
     assert queue.claim_next_queued_job()["id"] == interrupted["id"]
 
@@ -218,18 +216,9 @@ with TestClient(create_app()) as client:
     response = client.post("/api/users/token", data={"username": "member", "password": password})
     assert response.status_code == 200, response.text
     member_headers = {"Authorization": "Bearer " + response.json()["access_token"]}
-    assert client.get("/api/default-qualities", headers=member_headers).json() == {"defaults": []}
-    assert client.get("/api/settings", headers=member_headers).json()["cleanup_ttl_minutes"] == 1440
     contents = io.BytesIO()
     Image.linear_gradient("L").resize((256, 256)).convert("RGB").save(contents, format="PNG")
-    implicit_high = convert(client, member_headers, "new-member.png", contents.getvalue(), "jpeg")
-    expected_high = convert(client, member_headers, "explicit-high.png", contents.getvalue(), "jpeg", quality="high")
-    with Image.open(io.BytesIO(implicit_high)) as actual, Image.open(io.BytesIO(expected_high)) as expected:
-        assert actual.quantization == expected.quantization
-    explicit_low = convert(client, member_headers, "explicit-low.png", contents.getvalue(), "jpeg", quality="low")
-    with Image.open(io.BytesIO(implicit_high)) as high, Image.open(io.BytesIO(explicit_low)) as low:
-        assert sum(map(sum, high.quantization.values())) < sum(map(sum, low.quantization.values()))
-    response = client.post("/api/files", headers=member_headers, files={"file": ("queued-default.png", contents.getvalue())})
+    response = client.post("/api/files", headers=member_headers, files={"file": ("queued.png", contents.getvalue())})
     assert response.status_code == 200, response.text
     response = client.post("/api/jobs", headers=member_headers, json={"id": response.json()["metadata"]["id"], "output_format": "jpeg"})
     assert response.status_code == 201, response.text
@@ -244,9 +233,7 @@ with TestClient(create_app()) as client:
     assert job["status"] == "completed", job
     response = client.get(f"/api/files/{job['output_file_id']}", headers=member_headers)
     assert response.status_code == 200, response.text
-    with Image.open(io.BytesIO(response.content)) as actual, Image.open(io.BytesIO(expected_high)) as expected:
-        assert actual.quantization == expected.quantization
-    print("New member without presets receives native High encoding through synchronous and queued APIs; explicit Low remains selectable")
+    print("A member's queued conversion completes and downloads")
     for extension, image_format in (("png", "PNG"), ("heic", "HEIF")):
         contents = io.BytesIO()
         Image.new("RGB", (96, 64), "white").save(contents, format=image_format)

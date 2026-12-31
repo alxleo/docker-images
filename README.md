@@ -16,7 +16,7 @@ Auto-discovered from `*/Dockerfile`. Per-image config in optional `.ci.json` fil
 | `litellm` | LiteLLM with gateway pricing, MCP admission and subscription fixes | Upstream passes the offline pricing and MCP tests |
 | [`local-deep-research`](local-deep-research/) | Local Deep Research with accounts taken from the reverse proxy's sign-in, and MCP tools for AI assistants | Upstream supports an external sign-in and MCP over HTTP |
 | `mcp-openbb` | OpenBB native Streamable HTTP MCP with SEC, FRED, ECB, IMF, CBOE, Nasdaq, BLS, Federal Reserve, and Yahoo Finance extensions | OpenBB ships a native image with the same policy controls |
-| `transmute` | Transmute app runtime with household quality and retention defaults | Never (custom application) |
+| `transmute` | Transmute with fixed-layout book conversion, cleanup that spares queued inputs and expiry of compressed outputs | Upstream passes the native image checks |
 | `open-terminal-opencode` | Upstream Open Terminal OpenShift image with the pinned OpenCode CLI for native ACP | An upstream Open Terminal OpenShift image includes OpenCode |
 | `jellyfin-plugins` | Checksum-pinned Jellyfin plugins for sign-in, skip intro, subtitles, online videos and free TV channels, with the programs they run, that an init container copies into place | The upstreams publish their plugins as images |
 
