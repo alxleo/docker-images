@@ -71,6 +71,7 @@ jobs:
   resolve-platforms:
     name: Resolve native platforms
     runs-on: ${{ inputs.native_runner || 'ubuntu-24.04' }}
+    timeout-minutes: 10
     outputs:
       matrix: ${{ steps.matrix.outputs.matrix }}
     steps:
@@ -125,6 +126,8 @@ jobs:
     needs: [resolve-platforms]
     if: needs.resolve-platforms.result == 'success'
     runs-on: ${{ matrix.runner }}
+    # One limit for every image, so it allows for the largest one without a cache.
+    timeout-minutes: 30
     permissions:
       contents: read
       packages: write  # push the tested per-architecture digest to GHCR
@@ -262,6 +265,7 @@ jobs:
     needs: [resolve-platforms, build]
     if: inputs.publish && needs.build.result == 'success'
     runs-on: ${{ inputs.native_runner || 'ubuntu-24.04' }}
+    timeout-minutes: 10
     permissions:
       contents: write  # push the per-image build version tag
       packages: write  # publish the tested manifest and final tags to GHCR

@@ -41,6 +41,7 @@ jobs:
       (github.event.workflow_run.event == 'workflow_run' &&
        github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     outputs:
       custom: ${{ steps.custom.outputs.images }}
       mcp: ${{ steps.mcp.outputs.images }}
@@ -63,6 +64,7 @@ jobs:
     name: Trivy ${{ matrix.name }}
     needs: discover
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
@@ -104,6 +106,7 @@ jobs:
     name: Trivy MCP ${{ matrix.name }}
     needs: discover
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
@@ -126,6 +129,7 @@ jobs:
     name: Dockle ${{ matrix.name }}
     needs: discover
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
