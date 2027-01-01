@@ -1,8 +1,8 @@
 """
 Unit tests for mcp/entrypoint.py — pure Python, no Docker.
 
-Tests command construction, filter arg building, server command
-resolution, secret injection, and startup jitter.
+Tests command construction, server command resolution, secret injection,
+and startup jitter.
 """
 
 # Import entrypoint from mcp/ (not a package -- use importlib to avoid E402)
@@ -33,51 +33,9 @@ def _clean_env(monkeypatch):
         "MCP_API_KEY",
         "MCP_STARTUP_JITTER",
         "MCP_CONNECTION_TIMEOUT",
-        "FILTER_INCLUDE",
-        "FILTER_EXCLUDE",
     ]:
         monkeypatch.delenv(var, raising=False)
     entrypoint._secret_values.clear()
-
-
-# =========================================================================
-# build_filter_args()
-# =========================================================================
-
-
-class TestBuildFilterArgs:
-    def test_no_filter(self):
-        assert entrypoint.build_filter_args() == []
-
-    def test_include_only(self, monkeypatch):
-        monkeypatch.setenv("FILTER_INCLUDE", "tool1 tool2")
-        assert entrypoint.build_filter_args() == [
-            "mcp-filter", "--include", "tool1", "--include", "tool2",
-        ]
-
-    def test_exclude_only(self, monkeypatch):
-        monkeypatch.setenv("FILTER_EXCLUDE", "bad")
-        assert entrypoint.build_filter_args() == [
-            "mcp-filter", "--exclude", "bad",
-        ]
-
-    def test_both_include_and_exclude(self, monkeypatch):
-        monkeypatch.setenv("FILTER_INCLUDE", "good")
-        monkeypatch.setenv("FILTER_EXCLUDE", "bad")
-        result = entrypoint.build_filter_args()
-        assert result[0] == "mcp-filter"
-        assert "--include" in result
-        assert "--exclude" in result
-        assert result.index("--include") < result.index("--exclude")
-
-    def test_empty_strings(self, monkeypatch):
-        monkeypatch.setenv("FILTER_INCLUDE", "")
-        monkeypatch.setenv("FILTER_EXCLUDE", "")
-        assert entrypoint.build_filter_args() == []
-
-    def test_whitespace_only(self, monkeypatch):
-        monkeypatch.setenv("FILTER_INCLUDE", "   ")
-        assert entrypoint.build_filter_args() == []
 
 
 # =========================================================================
@@ -166,25 +124,6 @@ class TestBuildMCPCommand:
         cmd = entrypoint.build_mcp_command()
         assert "--apiKey" in cmd
         assert cmd[cmd.index("--apiKey") + 1] == "test-secret-key"
-
-    def test_with_filter(self, monkeypatch):
-        monkeypatch.setenv("MCP_PACKAGE_NAME", "simple-package@1.2.3")
-        monkeypatch.setenv("FILTER_EXCLUDE", "dangerous_tool")
-        monkeypatch.setattr(
-            entrypoint, "BIN_NAME_FILE", Path("/nonexistent/file")
-        )
-        cmd = entrypoint.build_mcp_command()
-        assert "--shell" not in cmd
-        # After --, the filter chain is: mcp-filter --exclude dangerous_tool -- simple-package
-        sep_idx = cmd.index("--")
-        after_sep = cmd[sep_idx + 1:]
-        assert after_sep[0] == "mcp-filter"
-        assert "--exclude" in after_sep
-        assert "dangerous_tool" in after_sep
-        # Nested -- separates filter args from server command
-        assert "--" in after_sep
-        nested_sep = after_sep.index("--")
-        assert "simple-package" in after_sep[nested_sep + 1:]
 
     def test_complex_server_command_with_quotes(self, monkeypatch):
         """MCP_SERVER_COMMAND with quoted args (e.g., mcp-remote with headers) is split correctly."""

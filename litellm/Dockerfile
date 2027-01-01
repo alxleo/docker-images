@@ -4,6 +4,11 @@ FROM docker.io/litellm/litellm:v1.115.1@sha256:77a5829661ef3bcf03ba661ce9e59668c
 LABEL org.opencontainers.image.source="https://github.com/alxleo/docker-images"
 
 # Keep configured pricing authoritative and share subscription snapshots.
+# mcp-discovery-initialization: starts subscription relays concurrently and
+# shares one catalog snapshot, so legacy tools/list does not wait on serial
+# scans. Upstream: https://github.com/BerriAI/litellm/pull/50109. Remove at
+# stable v1.117.0, and first rewrite test/test-litellm-mcp-discovery.py, which
+# asserts this patch's exact catalog read counts.
 # The stock image's non-root account owns the Python installation.
 USER 0
 RUN --mount=type=bind,target=/tmp/fixes \

@@ -62,6 +62,7 @@ jobs:
         (github.event.workflow_run.event == 'schedule' ||
          github.event.workflow_run.event == 'workflow_dispatch')))
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       pull-requests: read
     outputs:
@@ -191,6 +192,7 @@ jobs:
     name: Gitleaks secret scan
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -216,6 +218,7 @@ jobs:
     needs: [discover]
     if: needs.discover.result == 'success'
     runs-on: ubuntu-26.04
+    timeout-minutes: 10
     outputs:
       images: ${{ steps.matrix.outputs.images }}
     steps:
@@ -308,6 +311,7 @@ jobs:
       needs.discover.outputs.mcp_changed == 'true' &&
       (github.event_name != 'pull_request' || github.event.pull_request.user.type != 'Bot')
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     outputs:
       matrix: ${{ steps.set-matrix.outputs.matrix }}
     steps:
@@ -325,6 +329,8 @@ jobs:
       always() &&
       needs.load-mcp-matrix.result == 'success'
     runs-on: ubuntu-latest
+    # Main also builds ARM under emulation, which is slow without a cache.
+    timeout-minutes: 30
     permissions:
       contents: read
       packages: write
@@ -443,6 +449,7 @@ jobs:
       always() &&
       needs.mcp-images.result == 'success'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -482,10 +489,10 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           enable-cache: false
-      - name: Tool filtering + secret tests
+      - name: Secret injection tests
         env:
           TEST_MCP_IMAGE: test-mcp-karakeep:latest
-        run: uv run --with pytest --with requests -- python -m pytest test/test_tool_filtering.py -v --tb=short
+        run: uv run --with pytest --with requests -- python -m pytest test/test_secret_injection.py -v --tb=short
       - name: Dump remaining container logs on failure
         if: failure()
         run: |
@@ -508,6 +515,7 @@ jobs:
        || github.event_name == 'workflow_dispatch') &&
       (github.event_name != 'pull_request' || github.event.pull_request.user.type != 'Bot')
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
