@@ -12,7 +12,7 @@ Auto-discovered from `*/Dockerfile`. Per-image config in optional `.ci.json` fil
 | `arc-runner` | GitHub Actions runner pool image for GARM, inheriting gitea-ci-runner | When GitHub-hosted runners cover the homelab's runner pool |
 | `mcp-reddit` | Custom Reddit search server backed by SearXNG and archives | Reddit restores viable personal API access |
 | `finrobot-mcp` | FinRobot V2 API plus a restricted OpenAPI MCP facade | FinRobot V2 ships a supported MCP server |
-| `litellm` | LiteLLM with gateway pricing, MCP admission and subscription fixes | Upstream passes the offline pricing and MCP tests |
+| `litellm` | LiteLLM with faster MCP tool listing for older clients | Stable v1.117.0 includes the fix |
 | [`local-deep-research`](local-deep-research/) | Local Deep Research with accounts taken from the reverse proxy's sign-in, and MCP tools for AI assistants | Upstream supports an external sign-in and MCP over HTTP |
 | `mcp-openbb` | OpenBB native Streamable HTTP MCP with SEC, FRED, ECB, IMF, CBOE, Nasdaq, BLS, Federal Reserve, and Yahoo Finance extensions | OpenBB ships a native image with the same policy controls |
 | `transmute` | Transmute with fixed-layout book conversion, cleanup that spares queued inputs and expiry of compressed outputs | Upstream passes the native image checks |

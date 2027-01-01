@@ -3,7 +3,6 @@ FROM docker.io/litellm/litellm:v1.116.0@sha256:3da50b8ad7c69c7188b1da1bde3c42f0b
 
 LABEL org.opencontainers.image.source="https://github.com/alxleo/docker-images"
 
-# Keep configured pricing authoritative and share subscription snapshots.
 # mcp-discovery-initialization: starts subscription relays concurrently and
 # shares one catalog snapshot, so legacy tools/list does not wait on serial
 # scans. Upstream: https://github.com/BerriAI/litellm/pull/50109. Remove at
@@ -13,7 +12,6 @@ LABEL org.opencontainers.image.source="https://github.com/alxleo/docker-images"
 USER 0
 RUN --mount=type=bind,target=/tmp/fixes \
     apk add --no-cache --virtual .litellm-patch patch \
-    && patch --batch --fuzz=0 --directory=/app/.venv/lib/python3.13/site-packages --strip=1 < /tmp/fixes/budget-pricing-identity.patch \
     && patch --batch --fuzz=0 --directory=/app/.venv/lib/python3.13/site-packages --strip=1 < /tmp/fixes/mcp-discovery-initialization.patch \
     && apk del .litellm-patch
 # user-has-group:exempt=65532 -- restore the upstream Wolfi nonroot UID and GID for Kubernetes.
