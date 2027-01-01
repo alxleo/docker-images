@@ -10,6 +10,9 @@ replace("app/lib/client_credentials_strategy.rb",
   'when "create", "update", "raw_put"',
   'when "create", "update", "raw_put", "merge"')
 
+# API collection assignment (isPartOf) fails upstream. Remove when a release
+# fixes https://github.com/manyfold3d/manyfold/issues/7710 and acceptance.rb
+# passes on the stock image.
 replace("app/deserializers/manyfold_api/v0/model_deserializer.rb",
   'collections: @object.dig("isPartOf")&.map { CollectionDeserializer.new(object: it).deserialize },',
   'collections: @object.dig("isPartOf")&.map { dereference(it.fetch("@id"), CollectionPolicy::UpdateScope.new(@user, Collection).resolve) },')
@@ -55,6 +58,8 @@ replace("app/uploaders/model_file_uploader.rb", "  def generate_location", <<~'C
 CODE
 
 # CVE-2026-140016: the Dockerfile installs what this lockfile names.
+# Remove, with the Dockerfile's gems stage, once upstream's Gemfile.lock has
+# websocket-driver 0.9.0 or later.
 replace("Gemfile.lock", <<~'BEFORE'.gsub(/^/, "    "), <<~'AFTER'.gsub(/^/, "    "))
   websocket-driver (0.8.2)
     base64

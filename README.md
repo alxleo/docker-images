@@ -8,7 +8,7 @@ Auto-discovered from `*/Dockerfile`. Per-image config in optional `.ci.json` fil
 
 | Image | Why | Remove when |
 |-------|-----|-------------|
-| `mcp-auth-proxy` | OAuth proxy on Alpine runtime (homelab compose needs /bin/sh for secret-loading entrypoint) | Upstream ships an image with /bin/sh and `*_FILE` env-var support |
+| `mcp-auth-proxy` | OAuth proxy rebuilt on Alpine with security and log fixes | Upstream's image carries the fixes listed in [its Dockerfile](mcp-auth-proxy/Dockerfile) |
 | `gitea-ci-runner` | Pinned Python, Node, lint, Kubernetes, and automation CLIs for Gitea Actions | When the homelab workflows no longer need a shared job image |
 | `arc-runner` | GitHub Actions runner pool image for GARM, inheriting gitea-ci-runner | When GitHub-hosted runners cover the homelab's runner pool |
 | `mcp-reddit` | Custom Reddit search server backed by SearXNG and archives | Reddit restores viable personal API access |

@@ -1,5 +1,7 @@
 FROM ghcr.io/manyfold3d/manyfold-solo:0.156.0@sha256:0d655e0b73fb830daf1f0a6491cdd59021ae6416972b4a1094c6661edc960a28 AS upstream
 COPY apply_fixes.rb /tmp/apply_fixes.rb
+# glib: CVE-2026-58016. Drop it once the upstream image ships 2.88.4-r1 or later;
+# this line keeps succeeding after that, so check on each base image update.
 RUN apk add --no-cache 'glib>=2.88.4-r1' \
     && ruby /tmp/apply_fixes.rb && rm /tmp/apply_fixes.rb
 WORKDIR /usr/src/app/vendor/bundle/ruby/3.4.0
