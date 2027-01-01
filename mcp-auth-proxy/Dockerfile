@@ -8,6 +8,12 @@
 # security here is cap_drop:ALL + read_only + reverse-proxy isolation. If
 # you need non-root, use Compose long-syntax with `uid:` to chown secrets
 # on materialization.
+#
+# Retire the whole image for ghcr.io/sigbit/mcp-auth-proxy once upstream's
+# published image has golang.org/x/net 0.64.0 or later and a binary built with
+# Go 1.26.12, or 1.27.5 on the 1.27 line, or later (check both with
+# `go version -m`; v2.12.0 has neither), and each patch below has met its own
+# condition or is no longer needed.
 
 ARG BUILDPLATFORM
 FROM --platform=$BUILDPLATFORM ghcr.io/alxleo/base-images/golang:1.26-bookworm AS builder
@@ -21,8 +27,9 @@ RUN git clone --branch ${MCP_AUTH_PROXY_VERSION} --depth 1 https://github.com/si
 RUN go get golang.org/x/net@v0.65.0 \
     && go mod tidy
 
-# quiet-abort-handler: remove when upstream recovery returns on
-# http.ErrAbortHandler before logging (sigbit/mcp-auth-proxy#103).
+# quiet-abort-handler: stops client disconnects logging as recovered panics.
+# Remove when a release no longer logs http.ErrAbortHandler as an error
+# (https://github.com/sigbit/mcp-auth-proxy/pull/272).
 # stored-client-redirects: remove when upstream checks a stored client's
 # redirect URI at authorization, not only at registration.
 COPY quiet-abort-handler.patch stored-client-redirects.patch /tmp/
