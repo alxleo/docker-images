@@ -37,10 +37,10 @@ Custom images build through the reusable `.github/workflows/build-custom-image.y
 
 | Base | Used by | Why |
 |------|---------|-----|
-| `node:26-alpine` | Dockerfile.npm, Dockerfile.python, transmute (frontend stage) | Smallest viable Node base, no setuid binaries |
+| `node:26-alpine` | Dockerfile.npm, Dockerfile.python | Smallest viable Node base, no setuid binaries |
 | `python:3.15-alpine` | mcp-reddit | Pure Python deps, Alpine viable |
 | `python:3.14-slim` | finrobot-mcp, openbb-mcp | glibc wheels |
-| `alpine:3.23` | mcp-auth-proxy, Dockerfile.slack (runtime) | Small runtime; supplies /bin/sh for secret-loading entrypoints |
+| `alpine:3.23` | mcp-auth-proxy, Dockerfile.slack (runtime), transmute (source stage) | Small runtime; supplies /bin/sh for secret-loading entrypoints; small base for fetching and patching source |
 | `golang:1.26-bookworm` | mcp-auth-proxy, Dockerfile.slack (build stages) | Build stages that rebuild upstream Go sources |
 | `ubuntu:26.04` | gitea-ci-runner (arc-runner inherits it) | CI runner base |
 

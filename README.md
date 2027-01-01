@@ -8,7 +8,7 @@ Auto-discovered from `*/Dockerfile`. Per-image config in optional `.ci.json` fil
 
 | Image | Why | Remove when |
 |-------|-----|-------------|
-| `mcp-auth-proxy` | OAuth proxy on Alpine runtime (homelab compose needs /bin/sh for secret-loading entrypoint) | Upstream ships an image with /bin/sh and `*_FILE` env-var support |
+| `mcp-auth-proxy` | OAuth proxy rebuilt on Alpine with security and log fixes | Upstream's image carries the fixes listed in [its Dockerfile](mcp-auth-proxy/Dockerfile) |
 | `gitea-ci-runner` | Pinned Python, Node, lint, Kubernetes, and automation CLIs for Gitea Actions | When the homelab workflows no longer need a shared job image |
 | `arc-runner` | GitHub Actions runner pool image for GARM, inheriting gitea-ci-runner | When GitHub-hosted runners cover the homelab's runner pool |
 | `mcp-reddit` | Custom Reddit search server backed by SearXNG and archives | Reddit restores viable personal API access |
@@ -16,7 +16,7 @@ Auto-discovered from `*/Dockerfile`. Per-image config in optional `.ci.json` fil
 | `litellm` | LiteLLM with gateway pricing, MCP admission and subscription fixes | Upstream passes the offline pricing and MCP tests |
 | [`local-deep-research`](local-deep-research/) | Local Deep Research with accounts taken from the reverse proxy's sign-in, and MCP tools for AI assistants | Upstream supports an external sign-in and MCP over HTTP |
 | `mcp-openbb` | OpenBB native Streamable HTTP MCP with SEC, FRED, ECB, IMF, CBOE, Nasdaq, BLS, Federal Reserve, and Yahoo Finance extensions | OpenBB ships a native image with the same policy controls |
-| `transmute` | Transmute app runtime with household quality and retention defaults | Never (custom application) |
+| `transmute` | Transmute with fixed-layout book conversion, cleanup that spares queued inputs and expiry of compressed outputs | Upstream passes the native image checks |
 | `open-terminal-opencode` | Upstream Open Terminal OpenShift image with the pinned OpenCode CLI for native ACP | An upstream Open Terminal OpenShift image includes OpenCode |
 | `jellyfin-plugins` | Checksum-pinned Jellyfin plugins for sign-in, skip intro, subtitles, online videos and free TV channels, with the programs they run, that an init container copies into place | The upstreams publish their plugins as images |
 
