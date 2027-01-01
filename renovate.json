@@ -107,7 +107,7 @@
     {
       "description": "npm tools that every shared MCP image installs.",
       "customType": "regex",
-      "managerFilePatterns": ["/^mcp/Dockerfile\\.(?:npm|python|slack)$/"],
+      "managerFilePatterns": ["/^mcp/Dockerfile\\.(?:npm|python)$/"],
       "matchStrings": [
         "\\s(?<depName>mcp-proxy|mcp-filter|minimatch|@modelcontextprotocol/sdk)@(?<currentValue>[0-9][^\\s\"]*)"
       ],

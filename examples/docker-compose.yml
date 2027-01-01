@@ -41,15 +41,19 @@ services:
     container_name: mcp-youtube
     ports: ["127.0.0.1:8080:8080"]
 
-  # Service with API key via Docker secret
-  # entrypoint.py reads /run/secrets/* into environment automatically
+  # Native HTTP server: the token is an environment variable
   mcp-slack:
     <<: *common
     image: ghcr.io/alxleo/mcp-slack:latest
     container_name: mcp-slack
-    secrets:
-      - slack_mcp_xoxp_token
+    environment:
+      SLACK_MCP_XOXP_TOKEN: ${SLACK_MCP_XOXP_TOKEN:-}
+    tmpfs:
+      - /home/node/.cache
+    healthcheck:
+      test: ["CMD", "portcheck", "--port", "8080"]
 
+  # Service with API keys via Docker secrets, which entrypoint.py reads into the environment
   # Service with tool filtering — restrict which tools are exposed
   # FILTER_INCLUDE: allow only specific tools
   # FILTER_EXCLUDE: block dangerous write operations (alternative)
@@ -65,10 +69,8 @@ services:
 
 # Secrets reference files on the host (not checked into git)
 # Create these files with your API keys before running:
-#   echo "your-key-here" > secrets/slack_mcp_xoxp_token
+#   echo "your-key-here" > secrets/karakeep_api_key
 secrets:
-  slack_mcp_xoxp_token:
-    file: ./secrets/slack_mcp_xoxp_token
   karakeep_api_key:
     file: ./secrets/karakeep_api_key
   karakeep_api_addr:
