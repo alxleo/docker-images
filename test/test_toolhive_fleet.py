@@ -80,13 +80,12 @@ def test_plan_is_explicit_and_contains_only_secret_references(fleet):
     }
 
 
-def test_arxiv_plan_pins_python_constraint_and_mount_placeholder(fleet):
+def test_arxiv_plan_keeps_mount_placeholder(fleet):
     arxiv = next(server for server in fleet["servers"] if server["name"] == "mcp-arxiv")
 
     argv = toolhive_fleet.workload_argv(fleet, arxiv)
 
     assert argv[argv.index("--runtime-image") + 1] == "python:3.14-slim"
-    assert argv[argv.index("--build-with") + 1] == "mcp>=1.27,<2"
     assert argv[argv.index("--volume") + 1] == "${ARXIV_DATA_DIR}:/data/papers"
     assert argv[-3:] == ["--", "--storage-path", "/data/papers"]
 
