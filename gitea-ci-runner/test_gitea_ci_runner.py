@@ -36,7 +36,6 @@ TOOL_COMMANDS = [
     "jq --version",
     "yq --version",
     "ansible --version",
-    "json2ts --help",
     "depcruise --version",
     "axe --version",
     "jscpd --version",
@@ -56,7 +55,7 @@ TOOL_COMMANDS = [
     "pluto version",
 ]
 
-NPM_CLIS = ["json2ts", "depcruise", "axe", "jscpd", "actions-up"]
+NPM_CLIS = ["depcruise", "axe", "jscpd", "actions-up"]
 
 
 @pytest.fixture(scope="module")

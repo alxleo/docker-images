@@ -22,7 +22,7 @@ ignored:
   - DL3016
 
   # DL3018: Pin versions in apk add (e.g., apk add curl=8.5.0-r0)
-  # Triggered by: mcp/Dockerfile.npm, mcp-auth-proxy, pihole-exporter
+  # Triggered by: mcp/Dockerfile.npm, pihole-exporter
   # Why ignored: Same as DL3008 — Alpine removes old versions from repos.
   # Revisit when: Same as DL3008
   - DL3018

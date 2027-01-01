@@ -14,21 +14,18 @@ RUN CGO_ENABLED=0 GOOS="$TARGETOS" GOARCH="$TARGETARCH" \
     go build -trimpath -ldflags "-s -w -X github.com/korotovsky/slack-mcp-server/pkg/version.Version=v${SLACK_MCP_VERSION}" \
     -o /out/slack-mcp-server ./cmd/slack-mcp-server
 
-FROM ghcr.io/alxleo/base-images/node:26-alpine AS runtime
+FROM ghcr.io/alxleo/base-images/alpine:3.23 AS runtime
 LABEL org.opencontainers.image.source=https://github.com/alxleo/docker-images
-WORKDIR /
-RUN apk add --no-cache python3 ca-certificates \
-    && npm install -g mcp-proxy@6.11.8 mcp-filter@1.1.3 \
-    && npm install --prefix /usr/local/lib/node_modules/mcp-filter --omit=dev --save-prod --save-exact \
-       minimatch@11.0.23 @modelcontextprotocol/sdk@1.32.3 \
-    && rm -rf /root/.npm /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
+# The server keeps its user and channel cache under the user's home.
+RUN apk add --no-cache ca-certificates \
+    && adduser -D -u 1000 node
 COPY --from=build /out/slack-mcp-server /usr/local/bin/slack-mcp-server
-COPY --from=ghcr.io/tarampampam/microcheck:1 /bin/httpcheck /bin/httpcheck
-COPY --chmod=755 entrypoint.py /entrypoint.py
-ENV MCP_SERVER_COMMAND="slack-mcp-server" MCP_PORT=8080
+COPY --from=ghcr.io/tarampampam/microcheck:1 /bin/portcheck /bin/portcheck
+# The server binds to loopback unless told otherwise.
+ENV SLACK_MCP_HOST=0.0.0.0 SLACK_MCP_PORT=8080
 EXPOSE 8080
+# The server has no health endpoint.
 HEALTHCHECK --interval=30s --timeout=5s --retries=3 \
-  CMD ["/bin/httpcheck", "http://localhost:8080/ping"]
+  CMD ["/bin/portcheck", "--port", "8080"]
 USER node
-ENTRYPOINT ["/entrypoint.py"]
-CMD []
+ENTRYPOINT ["slack-mcp-server", "--transport", "http"]

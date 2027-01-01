@@ -68,7 +68,7 @@ def mcp_response(request: httpx2.Request) -> httpx2.Response:
         version = message["params"]["protocolVersion"]
         result = {"protocolVersion": version, "capabilities": {}, "serverInfo": {"name": "p", "version": "1"}}
     elif message["method"] == "tools/call":
-        result = {"content": [{"type": "text", "text": "found"}]}
+        result = {"content": [{"type": "text", "text": "found"}], "structuredContent": {"answer": "found"}}
     else:
         result = {"tools": []}
     return httpx2.Response(200, json={"jsonrpc": "2.0", "id": message["id"], "result": result})
@@ -609,6 +609,7 @@ def test_no_usable_metasearch_hits_take_the_existing_fallback(monkeypatch, conne
     assert asked == ["metasearch", "provider"]
     assert result["provider"] == "keenable"
     assert result["attempts"] == [{"provider": "metasearch", "account": "none", "status": "failed"}]
+    assert result["data"] == {"answer": "found"}
 
 
 @pytest.mark.parametrize("invalid", [{}, {"url": "  "}, {"url": 42}, None, "bad", 42, True, []])

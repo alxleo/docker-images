@@ -31,20 +31,20 @@ Custom images build through the reusable `.github/workflows/build-custom-image.y
 |------|-----|---------|
 | **Custom images** | `*/Dockerfile` + pytest module + optional `.ci.json` | mcp-reddit, transmute |
 | **MCP images** | `mcp-images.json` -> purpose-fit Dockerfile | mcp-karakeep, mcp-slack |
-| **Patched upstream** | Clone at tag + minimal fix | mcp-auth-proxy (Alpine runtime — /bin/sh required by homelab compose) |
+| **Patched upstream** | Upstream source or image + minimal fix | litellm, transmute |
 
 ### Base Image Strategy
 
 | Base | Used by | Why |
 |------|---------|-----|
-| `node:26-alpine` | Dockerfile.npm, Dockerfile.python, Dockerfile.slack, transmute (frontend stage) | Smallest viable Node base, no setuid binaries |
+| `node:26-alpine` | Dockerfile.npm, Dockerfile.python | Smallest viable Node base, no setuid binaries |
 | `python:3.15-alpine` | mcp-reddit | Pure Python deps, Alpine viable |
 | `python:3.14-slim` | finrobot-mcp, openbb-mcp | glibc wheels |
-| `alpine:3.23` | mcp-auth-proxy (runtime) | Supplies /bin/sh for secret-loading entrypoints |
-| `golang:1.26-bookworm` | mcp-auth-proxy, Dockerfile.slack (build stages) | Build stages that rebuild upstream Go sources |
+| `alpine:3.23` | Dockerfile.slack (runtime), transmute (source stage), jellyfin-plugins | Small runtime; supplies /bin/sh for secret-loading entrypoints; small base for fetching and patching source, or for an init container that copies files |
+| `golang:1.26-bookworm` | Dockerfile.slack (build stage) | Build stage that rebuilds upstream Go sources |
 | `ubuntu:26.04` | gitea-ci-runner (arc-runner inherits it) | CI runner base |
 
-All images build multi-arch (amd64 + arm64) and have `HEALTHCHECK` where they `EXPOSE`. All have a non-root `USER` except the three with a recorded `conftest:exempt=user_required` reason: litellm, mcp-auth-proxy and transmute.
+All images build multi-arch (amd64 + arm64) and have `HEALTHCHECK` where they `EXPOSE`. All have a non-root `USER` except transmute, which records a `conftest:exempt=user_required` reason.
 
 ### Versioning
 

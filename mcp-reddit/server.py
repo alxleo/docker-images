@@ -67,7 +67,8 @@ SHARE_LINK_ERROR = (
 
 _client = httpx2.Client(headers={"User-Agent": USER_AGENT}, timeout=TIMEOUT)
 
-mcp = MCPServer("reddit", version="1.4.0")
+# At INFO, the HTTP client logs every address it asks, and a search address holds the query.
+mcp = MCPServer("reddit", version="1.4.0", log_level="WARNING")
 
 
 @mcp.custom_route("/ping", methods=["GET"], include_in_schema=False)
