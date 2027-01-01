@@ -109,7 +109,7 @@
       "customType": "regex",
       "managerFilePatterns": ["/^mcp/Dockerfile\\.(?:npm|python)$/"],
       "matchStrings": [
-        "\\s(?<depName>mcp-proxy|mcp-filter|minimatch|@modelcontextprotocol/sdk)@(?<currentValue>[0-9][^\\s\"]*)"
+        "\\s(?<depName>mcp-proxy)@(?<currentValue>[0-9][^\\s\"]*)"
       ],
       "datasourceTemplate": "npm"
     },

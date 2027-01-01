@@ -3,7 +3,7 @@
 MCP Service Entrypoint
 
 Purpose:
-  - Orchestrates mcp-proxy + optional tool filtering + MCP server
+  - Orchestrates mcp-proxy + MCP server
   - Builds command from environment variables
   - Provides clear error messages
 
@@ -15,8 +15,6 @@ Environment Variables:
   MCP_PORT: Port to listen on (default: 8080)
   MCP_API_KEY: Optional API key for authentication
   MCP_CONNECTION_TIMEOUT: mcp-proxy connection timeout in ms (default: 120000)
-  FILTER_INCLUDE: Space-separated tools to include (e.g., "search get_info")
-  FILTER_EXCLUDE: Space-separated tools to exclude (e.g., "delete_post create_post")
 
 Secrets can be provided via:
   - Docker secrets (/run/secrets/ files, preferred)
@@ -53,31 +51,6 @@ def print_header(title: str):
     log.info("🚀 %s", title)
     log.info("=" * 60)
     log.info("")
-
-
-def build_filter_args() -> list[str]:
-    """
-    Build mcp-filter command arguments from environment variables.
-
-    Returns:
-        List of filter command parts (e.g., ["mcp-filter", "--exclude", "tool1", "--exclude", "tool2"])
-        Empty list if no filtering specified.
-    """
-    filter_include = os.getenv("FILTER_INCLUDE", "").split()
-    filter_exclude = os.getenv("FILTER_EXCLUDE", "").split()
-
-    if not any((filter_include, filter_exclude)):
-        return []
-
-    cmd = ["mcp-filter"]
-
-    for tool in filter_include:
-        cmd.extend(["--include", tool])
-
-    for tool in filter_exclude:
-        cmd.extend(["--exclude", tool])
-
-    return cmd
 
 
 BIN_NAME_FILE = Path("/usr/local/share/mcp-bin-name")
@@ -139,22 +112,12 @@ def build_mcp_command() -> list[str]:
     # Get server command
     server_cmd = get_server_command()
 
-    # Add filtering if specified
-    filter_args = build_filter_args()
-    if filter_args:
-        # Chain: mcp-filter -> actual MCP server
-        # Build as shell command: "mcp-filter --exclude x -- npx karakeep-mcp"
-        filter_str = " ".join(shlex.quote(arg) for arg in filter_args)
-        full_server_cmd = f"{filter_str} -- {server_cmd}"
-    else:
-        full_server_cmd = server_cmd
-
     port = os.getenv("MCP_PORT", "8080")
 
     # mcp-proxy: globally installed, called directly (no npx overhead)
     # --connectionTimeout: default 120s (upstream default 60s too short under mass-restart
-    # contention). Services with heavy startup caching (e.g., Slack with 2000+ channels)
-    # can override via MCP_CONNECTION_TIMEOUT env var.
+    # contention). Services with heavy startup caching can override via
+    # MCP_CONNECTION_TIMEOUT env var.
     raw_timeout = os.getenv("MCP_CONNECTION_TIMEOUT", "").strip()
     if not raw_timeout:
         timeout_ms = 120000
@@ -179,10 +142,9 @@ def build_mcp_command() -> list[str]:
         _secret_values.add(api_key)
 
     try:
-        server_args = shlex.split(full_server_cmd)
+        server_args = shlex.split(server_cmd)
     except ValueError as exc:
         log.error("Failed to parse MCP_SERVER_COMMAND: %s", exc)
-        log.error("  Command: %s", _redact(full_server_cmd))
         log.error("  Check for unmatched quotes in the command string.")
         sys.exit(1)
     proxy_cmd.extend(["--", *server_args])

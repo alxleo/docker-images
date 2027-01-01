@@ -54,15 +54,10 @@ services:
       test: ["CMD", "portcheck", "--port", "8080"]
 
   # Service with API keys via Docker secrets, which entrypoint.py reads into the environment
-  # Service with tool filtering — restrict which tools are exposed
-  # FILTER_INCLUDE: allow only specific tools
-  # FILTER_EXCLUDE: block dangerous write operations (alternative)
   mcp-karakeep:
     <<: *common
     image: ghcr.io/alxleo/mcp-karakeep:latest
     container_name: mcp-karakeep
-    environment:
-      FILTER_INCLUDE: "search-bookmarks get-bookmark get-lists"
     secrets:
       - karakeep_api_key
       - karakeep_api_addr
