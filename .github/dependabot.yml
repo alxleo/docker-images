@@ -22,7 +22,6 @@ updates:
       - /finrobot-mcp
       - /litellm
       - /mcp
-      - /mcp-auth-proxy
       - /mcp-reddit
       - /openbb-mcp
       - /transmute
