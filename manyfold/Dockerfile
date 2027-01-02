@@ -1,4 +1,4 @@
-FROM ghcr.io/manyfold3d/manyfold-solo:0.156.0@sha256:0d655e0b73fb830daf1f0a6491cdd59021ae6416972b4a1094c6661edc960a28 AS upstream
+FROM ghcr.io/manyfold3d/manyfold-solo:0.157.0@sha256:a0782369e0d1d406d0be1709cff82e2df7e21ea1c6a02b84c4dd33a39b501440 AS upstream
 COPY apply_fixes.rb /tmp/apply_fixes.rb
 # glib: CVE-2026-58016. Drop it once the upstream image ships 2.88.4-r1 or later;
 # this line keeps succeeding after that, so check on each base image update.
