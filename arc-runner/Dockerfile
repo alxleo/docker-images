@@ -5,6 +5,7 @@ ARG KUBE_VERSION=v1.38.0
 ARG ETCD_VERSION=v3.6.10
 
 FROM scratch AS kwok-amd64
+LABEL org.opencontainers.image.source="https://github.com/alxleo/docker-images"
 ARG KUBE_VERSION
 ARG ETCD_VERSION
 ADD --chmod=0644 --checksum=sha256:de50ec2634148f2682dd83842f5c601a37cca5a4ba76553b830019d6a9a8ef68 https://dl.k8s.io/release/${KUBE_VERSION}/bin/linux/amd64/kube-apiserver /kube-apiserver
@@ -12,6 +13,7 @@ ADD --chmod=0644 --checksum=sha256:f829b76c0b51be3cf9844ffc1842fc0bf7fc8be75baf6
 ADD --chmod=0644 --checksum=sha256:ed579fafab5701e3aaa95509969e7bc74776a4ae5269d32e3928408b406456ec https://github.com/etcd-io/etcd/releases/download/${ETCD_VERSION}/etcd-${ETCD_VERSION}-linux-amd64.tar.gz /etcd.tar.gz
 
 FROM scratch AS kwok-arm64
+LABEL org.opencontainers.image.source="https://github.com/alxleo/docker-images"
 ARG KUBE_VERSION
 ARG ETCD_VERSION
 ADD --chmod=0644 --checksum=sha256:cb8d1eaeaa1dafebe9693769cd0825381d5c15e756d40c998f1723eeb80d3a61 https://dl.k8s.io/release/${KUBE_VERSION}/bin/linux/arm64/kube-apiserver /kube-apiserver
@@ -21,6 +23,7 @@ ADD --chmod=0644 --checksum=sha256:e40dc34b7a512b99c651f7700c1014e9b76e02415e2e2
 # This selects one of the two local scratch stages above. There is no external image tag.
 # hadolint ignore=DL3006
 FROM kwok-${TARGETARCH} AS kwok
+LABEL org.opencontainers.image.source="https://github.com/alxleo/docker-images"
 
 FROM ghcr.io/actions/actions-runner:2.339.1@sha256:c42d2486c3e48af611257202bf1616cceaa916d5b56d5a1c84a5a138d206e84f AS runner
 FROM ghcr.io/alxleo/gitea-ci-runner:latest@sha256:2574b39e4840aef7111cade2fbebff83e4d5257fa9b039a77fffa59bf9601cf2
