@@ -123,12 +123,16 @@ def answer():
         os.environ[f"LDR_SEARCH_ENGINE_WEB_{engine}_JOURNAL_REPUTATION_ENABLED"] = "false"
     from local_deep_research.api import quick_summary
     from local_deep_research.api.settings_utils import create_settings_snapshot
-    from local_deep_research.mcp.server import configure_mcp_logging
+    from local_deep_research.security.log_sanitizer import redact_log_record
     from local_deep_research.security.process_dump_policy import enforce_process_dump_policy
     from loguru import logger
 
-    # Upstream's own start-up steps: no credentials in the log, and none readable from /proc.
-    configure_mcp_logging()
+    # Upstream's own start-up steps: no credentials in the log, and none readable from /proc. The logging ones are
+    # copied from its configure_mcp_logging, because importing that needs upstream's newer mcp.
+    logger.enable("local_deep_research")
+    logger.configure(
+        handlers=[{"sink": sys.stderr, "level": "INFO", "diagnose": False, "enqueue": True}], patcher=redact_log_record
+    )
     enforce_process_dump_policy()
     code = 0
     try:
