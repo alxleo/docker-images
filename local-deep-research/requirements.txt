@@ -1,4 +1,4 @@
 # Installed without their dependencies, which upstream's image already has. Our tool server is written for mcp 1.
 mcp==1.30.0
-pyjwt==2.15.1
+pyjwt==2.16.0
 sse-starlette==3.6.0
