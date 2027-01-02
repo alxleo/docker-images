@@ -298,6 +298,7 @@
         "stage",
         "tool-constraint"
       ],
+      "separateMajorMinor": false,
       "groupName": "mise"
     },
     {
