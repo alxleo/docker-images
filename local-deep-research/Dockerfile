@@ -1,5 +1,5 @@
 # Local Deep Research with accounts from the reverse proxy's sign-in. See README.md.
-FROM docker.io/localdeepresearch/local-deep-research:2.1.1@sha256:baed001d001928304766c7c71f947b8e5024f2b0b6a452176a2b655c9609e429
+FROM docker.io/localdeepresearch/local-deep-research:2.2.0@sha256:e8da7250794ff8b7a7fb15ebf2da669bd083abccc550a50d89e23256d7e6b638
 LABEL org.opencontainers.image.source=https://github.com/alxleo/docker-images
 
 COPY sign_in.py /opt/sign-in/sign_in.py
