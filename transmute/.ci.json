@@ -1,6 +1,0 @@
-{
-  "tag": "v2.5.0",
-  "watch_paths": [
-    "test/test-transmute-image.py"
-  ]
-}

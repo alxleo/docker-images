@@ -29,9 +29,9 @@ Custom images build through the reusable `.github/workflows/build-custom-image.y
 
 | Type | How | Examples |
 |------|-----|---------|
-| **Custom images** | `*/Dockerfile` + pytest module + optional `.ci.json` | mcp-reddit, transmute |
+| **Custom images** | `*/Dockerfile` + pytest module + optional `.ci.json` | mcp-reddit, finrobot-mcp |
 | **MCP images** | `mcp-images.json` -> purpose-fit Dockerfile | mcp-karakeep, mcp-slack |
-| **Patched upstream** | Upstream source or image + minimal fix | litellm, transmute |
+| **Patched upstream** | Upstream source or image + minimal fix | litellm |
 
 ### Base Image Strategy
 
@@ -40,11 +40,11 @@ Custom images build through the reusable `.github/workflows/build-custom-image.y
 | `node:26-alpine` | Dockerfile.npm, Dockerfile.python | Smallest viable Node base, no setuid binaries |
 | `python:3.15-alpine` | mcp-reddit | Pure Python deps, Alpine viable |
 | `python:3.14-slim` | finrobot-mcp, openbb-mcp | glibc wheels |
-| `alpine:3.23` | Dockerfile.slack (runtime), transmute (source stage), jellyfin-plugins | Small runtime; supplies /bin/sh for secret-loading entrypoints; small base for fetching and patching source, or for an init container that copies files |
+| `alpine:3.23` | Dockerfile.slack (runtime), jellyfin-plugins | Small runtime; supplies /bin/sh for secret-loading entrypoints; small base for an init container that copies files |
 | `golang:1.26-bookworm` | Dockerfile.slack (build stage) | Build stage that rebuilds upstream Go sources |
 | `ubuntu:26.04` | gitea-ci-runner (arc-runner inherits it) | CI runner base |
 
-All images build multi-arch (amd64 + arm64) and have `HEALTHCHECK` where they `EXPOSE`. All have a non-root `USER` except transmute, which records a `conftest:exempt=user_required` reason.
+All images build multi-arch (amd64 + arm64) and have `HEALTHCHECK` where they `EXPOSE`. All have a non-root `USER`.
 
 ### Versioning
 

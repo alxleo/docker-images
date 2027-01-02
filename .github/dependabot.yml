@@ -24,7 +24,6 @@ updates:
       - /mcp
       - /mcp-reddit
       - /openbb-mcp
-      - /transmute
     schedule:
       interval: weekly
     open-pull-requests-limit: 0
