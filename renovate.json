@@ -9,7 +9,7 @@
   "prHourlyLimit": 8,
   "prConcurrentLimit": 20,
   "constraints": {
-    "mise": "v2026.12.18"
+    "mise": "v2027.1.0"
   },
   "customManagers": [
     {
