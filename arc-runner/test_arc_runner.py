@@ -4,6 +4,7 @@ The pods run as UID 1001 with every capability dropped and no privilege
 escalation, so every container here does too.
 """
 
+import json
 import re
 
 import pytest
@@ -14,6 +15,28 @@ def runner(docker, image_ref):
     container = docker.start(*docker.HARDENED, "--entrypoint", "sleep", image_ref, "infinity")
     yield container
     container.remove()
+
+
+def test_kwok_control_plane_starts_offline(docker, image_ref):
+    container = docker.start("--network", "none", *docker.HARDENED, "--entrypoint", "sleep", image_ref, "infinity")
+    client = json.loads(container.exec("kubectl", "version", "--client", "-o", "json"))["clientVersion"]["gitVersion"]
+    # The isolated container has no default route. Kubernetes rejects a loopback advertisement.
+    container.exec(
+        "env",
+        f"KWOK_KUBE_VERSION={client}",
+        "kwokctl",
+        "create",
+        "cluster",
+        "--runtime=binary",
+        "--components=etcd,kube-apiserver,kube-controller-manager",
+        "--extra-args=kube-apiserver=advertise-address=192.0.2.1",
+        "--kubeconfig=/tmp/kwok-test",
+        "--timeout=90s",
+        "--wait=30s",
+    )
+    assert container.exec("kubectl", "--kubeconfig=/tmp/kwok-test", "get", "--raw=/readyz").strip() == "ok"
+    server = json.loads(container.exec("kubectl", "--kubeconfig=/tmp/kwok-test", "get", "--raw=/version"))
+    assert server["gitVersion"] == client
 
 
 def test_opengl_runtime_loads_offline(docker, image_ref):
