@@ -42,7 +42,7 @@ COPY --from=uv /uv /usr/local/bin/uv
 COPY --from=ghcr.io/tarampampam/microcheck:1 /bin/httpcheck /bin/httpcheck
 
 # Install mcp-proxy (HTTP bridge)
-RUN npm install -g mcp-proxy@6.11.9
+RUN npm install -g mcp-proxy@6.11.10
 
 # Build arguments for the Python MCP package
 ARG MCP_PACKAGE
