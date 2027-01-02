@@ -11,7 +11,6 @@
     "litellm",
     "local-deep-research",
     "arc-runner",
-    "transmute",
     "manyfold",
     "mcp-search",
     "open-terminal-opencode",
